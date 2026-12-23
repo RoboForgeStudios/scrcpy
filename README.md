@@ -1,7 +1,10 @@
+> [!NOTE]
+> **This fork (`RoboForgeStudios/scrcpy`) adds `scrcpy-agent`:** a low-latency localhost IPC bridge (`--agent-api`), lazy warm `UiAutomation` (~2.5 ms UI tree vs ~2.2 s `uiautomator dump`), Ghost Cursor + Human Takeover HUD, 30 s RAM video ring buffer, `policy.toml` guardrails, and a zero-dependency standalone MCP server.
+>
+> **Start here for AI-agent features, benchmarks, build steps, and MCP setup:** [**`AGENT_README.md`**](AGENT_README.md) · [**`doc/ai-agent-spec.md`**](doc/ai-agent-spec.md) · [**`agent_mcp/README.md`**](agent_mcp/README.md)
+
 > [!WARNING]
-> **This GitHub repo (<https://github.com/Genymobile/scrcpy>) is the only official
-source for the project. Do not download releases from random websites, even if
-their name contains `scrcpy`.**
+> **Upstream <https://github.com/Genymobile/scrcpy> is the only official source for the original `scrcpy`. Do not download releases from random websites, even if their name contains `scrcpy`.**
 
 # scrcpy (v5.2)
 
