@@ -1,241 +1,110 @@
-> [!NOTE]
-> **This fork (`RoboForgeStudios/scrcpy`) adds `scrcpy-agent`:** a low-latency localhost IPC bridge (`--agent-api`), lazy warm `UiAutomation` (~2.5 ms UI tree vs ~2.2 s `uiautomator dump`), Ghost Cursor + Human Takeover HUD, 30 s RAM video ring buffer, `policy.toml` guardrails, and a zero-dependency standalone MCP server.
->
-> **Start here for AI-agent features, benchmarks, build steps, and MCP setup:** [**`AGENT_README.md`**](AGENT_README.md) · [**`doc/ai-agent-spec.md`**](doc/ai-agent-spec.md) · [**`agent_mcp/README.md`**](agent_mcp/README.md)
+# scrcpy-agent
 
-> [!WARNING]
-> **Upstream <https://github.com/Genymobile/scrcpy> is the only official source for the original `scrcpy`. Do not download releases from random websites, even if their name contains `scrcpy`.**
+**Let AI coding assistants see and control your real Android phone at ~10 ms per step — no APK to install, no root, and no slow `adb` scripts.**
 
-# scrcpy (v5.2)
+[![Download Windows Release](https://img.shields.io/badge/Download-Windows%20Portable%20v5.2--agent.1-2ea44f?style=for-the-badge&logo=windows)](https://github.com/RoboForgeStudios/scrcpy/releases/latest)
+[![Based on scrcpy v5.2](https://img.shields.io/badge/Based%20on-scrcpy%20v5.2-blue?style=for-the-badge)](https://github.com/Genymobile/scrcpy)
+[![License](https://img.shields.io/badge/License-Apache%202.0-lightgrey?style=for-the-badge)](LICENSE)
 
-<img src="app/data/scrcpy.svg" width="128" height="128" alt="scrcpy" align="right" />
+> **Why this fork exists:** Standard Android automation (`adb shell screencap` + `uiautomator dump`) takes **~3.5 seconds** per step, sideloaded "control APKs" get flagged by Play Protect, and `AccessibilityService` apps get killed by battery optimization.  
+> **`scrcpy-agent`** builds AI-ready screen capture, fast UI-tree reading, safety guardrails, and an MCP bridge directly into **`scrcpy` v5.2** — keeping everything as a lightweight `app_process` server with zero apps left on your phone.
 
-_pronounced "**scr**een **c**o**py**"_
+*(This is a fork of [**Genymobile/scrcpy**](https://github.com/Genymobile/scrcpy) v5.2. The untouched original README is preserved in [`doc/README.scrcpy-upstream.md`](doc/README.scrcpy-upstream.md).)*
 
-This application mirrors Android devices (video and audio) connected via USB or
-[TCP/IP](doc/connection.md#tcpip-wireless) and allows control using the
-computer's keyboard and mouse. It does not require _root_ access or an app
-installed on the device. It works on _Linux_, _Windows_, and _macOS_.
+---
 
-[![Linux](https://img.shields.io/badge/Linux-download-orange?style=for-the-badge&logo=linux)](doc/linux.md)&nbsp;
-[![Windows](https://img.shields.io/badge/Windows-download-blue?style=for-the-badge&logo=windows)](doc/windows.md)&nbsp;
-[![macOS](https://img.shields.io/badge/macOS-download-brightgreen?style=for-the-badge&logo=apple)](doc/macos.md)&nbsp;
+## Pick Your Way to Use It (30 Seconds)
 
-![screenshot](assets/screenshot-debian-600.jpg)
+| What you want to do | What to use | Plain-English explanation |
+|---|---|---|
+| **Control your phone from Claude Code / Cursor / Antigravity / Codex** | [`agent_mcp/`](agent_mcp/README.md) | Ready-to-use **MCP bridge** — lets your AI assistant tap, swipe, type, read the screen, and verify your app directly from IDE chat. Zero `pip install`. |
+| **Speed up Google ARTEMIS** | [`integrations/artemis/`](integrations/artemis/README.md) | Drop-in driver (`ARTEMIS_DRIVER=scrcpy`) that speeds up ARTEMIS capture & input from ~3.4 s to ~12 ms while keeping all of ARTEMIS's LLM logic intact. |
+| **Watch your phone & agent live on PC** | `run_agent_mirror.bat` | Opens the fast `scrcpy` mirror window with a live **Ghost Cursor** (shows every agent tap/swipe). Click inside the window to instantly pause the agent. |
+| **Run the agent in the background without touching your screen** | `run_agent_sandbox.bat` | Starts an isolated **`720×1280` virtual display** with local keyboard (`--display-ime-policy=local`). Your main phone screen stays free. |
+| **Drive your phone from Python / your own agent** | [`agent_mcp/scrcpy_agent_client.py`](agent_mcp/scrcpy_agent_client.py) | Zero-dependency Python SDK (or talk directly to `--agent-api=127.0.0.1:27185` with NDJSON). |
 
-It focuses on:
+---
 
- - **lightness**: native, displays only the device screen
- - **performance**: 30~120fps, depending on the device
- - **quality**: 1920×1080 or above
- - **low latency**: [35~70ms][lowlatency]
- - **low startup time**: ~1 second to display the first image
- - **non-intrusiveness**: nothing is left installed on the Android device
- - **user benefits**: no account, no ads, no internet required
- - **freedom**: free and open source software
+## Real Speed Comparison (Samsung Galaxy S23, Android 17, USB)
 
-[lowlatency]: https://github.com/Genymobile/scrcpy/pull/646
+| Action (`1080×2340`, awake) | Stock `adb` | **`scrcpy-agent`** | Difference |
+|---|---:|---:|---:|
+| **Screenshot** | `1,236.9 ms` (`2,244 KB` PNG) | **`7.94 ms`** (`26.6 KB` JPEG) | **156× faster, 84× smaller** |
+| **UI tree (warm)** | `2,210.0 ms` (`10.1 KB` XML) | **`2.55 ms`** (`1.4 KB` JSON) | **866× faster** |
+| **Full step (frame + UI tree)** | `3,446.9 ms` | **`10.42 ms`** (MCP: `14.24 ms`) | **331× faster** |
+| **Input round-trip ACK** | `95.5 ms` (`input keyevent 0`) | **`1.16 ms`** (MCP: `2.89 ms`) | **82× faster** |
+| **Save last 30 s video clip** | separate `scrcpy --record` + `ffmpeg` | **`0.59 ms`** from RAM | **Instant** |
 
-Its features include:
- - [audio forwarding](doc/audio.md) (Android 11+)
- - [recording](doc/recording.md)
- - [virtual display](doc/virtual-display.md)
- - mirroring with [Android device screen off](doc/device.md#turn-screen-off)
- - [copy-paste](doc/control.md#copy-paste) in both directions
- - [configurable quality](doc/video.md)
- - [camera mirroring](doc/camera.md) (Android 12+)
- - [mirroring as a webcam (V4L2)](doc/v4l2.md) (Linux-only)
- - physical [keyboard][hid-keyboard] and [mouse][hid-mouse] simulation (HID)
- - [gamepad](doc/gamepad.md) support
- - [OTG mode](doc/otg.md)
- - and more…
+In a real **89-operation** test session inside a chess app (launch → skip splash → play moves `1. e4 d6 2. d4 e6` → tap Hint → save Opponent Twin → switch theme & languages EN/RU/KK → restore), **30 full observations** took **`1.65 s` total** (`3.75 MB` JPEG) vs **`~103.4 s`** (`65.7 MB` PNG) over stock `adb`.
 
-[hid-keyboard]: doc/keyboard.md#physical-keyboard-simulation
-[hid-mouse]: doc/mouse.md#physical-mouse-simulation
+---
 
-## Prerequisites
+## Quick Start (Windows — No Build Needed)
 
-The Android device requires at least API 21 (Android 5.0).
+1. **Download & unzip** [`scrcpy-agent-win64-v5.2-agent.1.zip`](https://github.com/RoboForgeStudios/scrcpy/releases/latest) (all 103 runtime DLLs and `scrcpy-server` are bundled).
+2. Make sure **`adb`** is installed (from Android SDK `platform-tools`) and **USB debugging** is enabled on your phone.
+3. **Choose one:**
+   - **Mirror + Agent HUD:** double-click `run_agent_mirror.bat`
+   - **Background Virtual Display:** double-click `run_agent_sandbox.bat`
+   - **Connect an AI IDE (MCP):** paste this into your MCP config (replace `<unzip-dir>` with where you unzipped the release):
+     ```json
+     {
+       "mcpServers": {
+         "scrcpy-agent": {
+           "command": "python",
+           "args": ["<unzip-dir>/agent_mcp/mcp_server.py"],
+           "env": {
+             "SCRCPY_AGENT_EXE": "<unzip-dir>/scrcpy.exe",
+             "SCRCPY_DENY_PACKAGES": "com.bank.*,com.android.vending"
+           }
+         }
+       }
+     }
+     ```
+     Then ask your AI assistant:
+     > *"Open my app on the connected phone, skip the splash screen, check if the login button works, and show me a screenshot."*
 
-[Audio forwarding](doc/audio.md) is supported for API >= 30 (Android 11+).
+---
 
-Make sure you [enabled USB debugging][enable-adb] on your device(s).
+## How It Works
 
-[enable-adb]: https://developer.android.com/studio/debug/dev-options#enable
+```mermaid
+flowchart LR
+    Phone["Android Phone<br/>(scrcpy-server via app_process,<br/>no APK / no root)"]
+    Core["scrcpy-agent (C / SDL3 / FFmpeg)<br/>Fast frames + 64×64 diff + 30s RAM clip<br/>+ Ghost Cursor + Safety Policy"]
+    MCP["agent_mcp/<br/>(Plug-and-play MCP for AI IDEs)"]
+    ART["ARTEMIS<br/>(ScrcpyDriver)"]
 
-On some devices (especially Xiaomi), you might get the following error:
-
+    Phone <-->|"H.264/H.265 + binary control + warm UiAutomation"| Core
+    Core <-->|"127.0.0.1 NDJSON + binary"| MCP
+    Core <-->|"127.0.0.1 NDJSON + binary"| ART
 ```
-Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.
-```
 
-In that case, you need to enable [an additional option][control] `USB debugging
-(Security Settings)` (this is an item different from `USB debugging`) to control
-it using a keyboard and mouse. Rebooting the device is necessary once this
-option is set.
+### What's Inside This Repo
+* **`agent_mcp/`** — Standalone **MCP server** + zero-dep Python SDK (auto-reconnect, splash-skipping `wait_ready`, deterministic `assert_state`). Start here if you just want your AI IDE to drive a phone.
+* **`app/src/agent/`** — Isolated C modules inside `scrcpy`: localhost IPC (`agent_api`), MJPEG/raw frame store (`agent_frame_store`), `64×64` frame-diff (`agent_frame_diff`), Ghost Cursor HUD (`agent_hud`), `policy.toml` guardrails (`agent_policy`), and 30 s RAM video ring buffer (`agent_clip_buffer`).
+* **`server/.../agent/`** — Lazy warm `UiAutomation` inside `scrcpy-server` (connects only on first `ui.dump`, caps heavy WebViews, flags `sparse_tree` for Canvas/games).
+* **`integrations/artemis/`** — Copy-paste `ScrcpyDriver` kit for [`google/artemis`](https://github.com/google/artemis).
+* **`examples/policy.example.toml`** — Sample allow/deny/confirm package rules and rate limit.
+* **`doc/ai-agent-spec.md`** — Full technical spec, wire protocol, and benchmark log.
+* **`AGENT_README.md`** — Detailed command reference and Windows build instructions (MSYS2 + Gradle).
 
-[control]: https://github.com/Genymobile/scrcpy/issues/70#issuecomment-373286323
+---
 
-Note that USB debugging is not required to run scrcpy in [OTG mode](doc/otg.md).
+## Safety & Dev UX Highlights
+* **No cursor hijacking:** Run the agent on a `720×1280` virtual display while you keep using your phone normally.
+* **Instant Human Takeover:** In mirror mode, clicking inside the window pauses the agent (`PAUSED_BY_HUMAN`) — handy for 2FA, logins, or CAPTCHAs.
+* **Stale-screen protection:** Passing `expect_frame_id` rejects blind taps when the screen changed (`STALE_SCREEN`).
+* **Policy guardrails + Raw Screen Proof:** Block or require confirmation for sensitive apps (`policy.toml`), and use `guard.confirm_proof` to inspect raw screen pixels rather than trusting an LLM summary.
+* **30 s crash/bug clips:** `video.clip_save` dumps the last 30 s of encoded H.264/H.265 straight from RAM in `< 1 ms`.
 
+---
 
-## Get the app
+## Build from Source & Docs
+* **Full build guide (Windows MSYS2 + Gradle) & API reference:** [`AGENT_README.md`](AGENT_README.md)
+* **Technical spec & roadmap:** [`doc/ai-agent-spec.md`](doc/ai-agent-spec.md)
+* **Original upstream `scrcpy` v5.2 documentation:** [`doc/README.scrcpy-upstream.md`](doc/README.scrcpy-upstream.md)
 
- - [Linux](doc/linux.md)
- - [Windows](doc/windows.md) (read [how to run](doc/windows.md#run))
- - [macOS](doc/macos.md)
-
-
-## Must-know tips
-
- - [Reducing resolution](doc/video.md#size) may greatly improve performance
-   (`scrcpy -m1024`)
- - [_Right-click_](doc/mouse.md#mouse-bindings) triggers `BACK`
- - [_Middle-click_](doc/mouse.md#mouse-bindings) triggers `HOME`
- - <kbd>Alt</kbd>+<kbd>f</kbd> toggles [fullscreen](doc/window.md#fullscreen)
- - There are many other [shortcuts](doc/shortcuts.md)
-
-
-## Usage examples
-
-There are a lot of options, [documented](#user-documentation) in separate pages.
-Here are just some common examples.
-
- - Capture the screen in H.265 (better quality), limit the size to 1920, limit
-   the frame rate to 60fps, disable audio, and control the device by simulating
-   a physical keyboard:
-
-    ```bash
-    scrcpy --video-codec=h265 --max-size=1920 --max-fps=60 --no-audio --keyboard=uhid
-    scrcpy --video-codec=h265 -m1920 --max-fps=60 --no-audio -K  # short version
-    ```
-
- - Start VLC in a new virtual display (separate from the device display):
-
-    ```bash
-    scrcpy --new-display=1920x1080 --start-app=org.videolan.vlc
-    ```
-
- - Start VLC in a new _flex_ display using H.265 with a bitrate of 16 Mbps,
-   while keeping the display active so it does not turn off:
-
-    ```bash
-    scrcpy --new-display -x --keep-active --start-app=org.videolan.vlc --video-codec=h265 -b16M
-    ```
-
- - Record the device camera in H.265 at 1920x1080 (and microphone) to an MP4
-   file:
-
-    ```bash
-    scrcpy --video-source=camera --video-codec=h265 --camera-size=1920x1080 --record=file.mp4
-    ```
-
- - Capture the device front camera and expose it as a webcam on the computer (on
-   Linux):
-
-    ```bash
-    scrcpy --video-source=camera --camera-size=1920x1080 --camera-facing=front --v4l2-sink=/dev/video2 --no-playback
-    ```
-
- - Control the device without mirroring by simulating a physical keyboard and
-   mouse (USB debugging not required):
-
-    ```bash
-    scrcpy --otg
-    ```
-
- - Control the device using gamepads plugged into the computer:
-
-    ```bash
-    scrcpy --gamepad=uhid
-    scrcpy -G  # short version
-    ```
-
-## User documentation
-
-The application provides a lot of features and configuration options. They are
-documented in the following pages:
-
- - [Connection](doc/connection.md)
- - [Video](doc/video.md)
- - [Audio](doc/audio.md)
- - [Control](doc/control.md)
- - [Keyboard](doc/keyboard.md)
- - [Mouse](doc/mouse.md)
- - [Gamepad](doc/gamepad.md)
- - [Device](doc/device.md)
- - [Window](doc/window.md)
- - [Recording](doc/recording.md)
- - [Virtual display](doc/virtual-display.md)
- - [Tunnels](doc/tunnels.md)
- - [OTG](doc/otg.md)
- - [Camera](doc/camera.md)
- - [Video4Linux](doc/v4l2.md)
- - [Shortcuts](doc/shortcuts.md)
-
-
-## Resources
-
- - [FAQ](FAQ.md)
- - [Translations][wiki] (not necessarily up to date)
- - [Build instructions](doc/build.md)
- - [Developers](doc/develop.md)
- - [Verify release signatures](doc/verify-release.md)
-
-[wiki]: https://github.com/Genymobile/scrcpy/wiki
-
-
-## Articles
-
-- [Introducing scrcpy][article-intro]
-- [Scrcpy now works wirelessly][article-tcpip]
-- [Scrcpy 2.0, with audio][article-scrcpy2]
-
-[article-intro]: https://blog.rom1v.com/2018/03/introducing-scrcpy/
-[article-tcpip]: https://www.genymotion.com/blog/open-source-project-scrcpy-now-works-wirelessly/
-[article-scrcpy2]: https://blog.rom1v.com/2023/03/scrcpy-2-0-with-audio/
-
-## Contact
-
-You can open an [issue] for bug reports, feature requests or general questions.
-
-For bug reports, please read the [FAQ](FAQ.md) first, you might find a solution
-to your problem immediately.
-
-[issue]: https://github.com/Genymobile/scrcpy/issues
-
-You can also use:
-
- - Reddit: [`r/scrcpy`](https://www.reddit.com/r/scrcpy)
- - BlueSky: [`@scrcpy.bsky.social`](https://bsky.app/profile/scrcpy.bsky.social)
- - Twitter: [`@scrcpy_app`](https://twitter.com/scrcpy_app)
-
-
-## Donate
-
-I'm [@rom1v](https://github.com/rom1v), the author and maintainer of _scrcpy_.
-
-If you appreciate this application, you can [support my open source
-work][donate]:
- - [GitHub Sponsors](https://github.com/sponsors/rom1v)
- - [Liberapay](https://liberapay.com/rom1v/)
- - [PayPal](https://paypal.me/rom2v)
-
-[donate]: https://blog.rom1v.com/about/#support-my-open-source-work
-
-## License
-
-    Copyright (C) 2018 Genymobile
-    Copyright (C) 2018-2026 Romain Vimont
-
-    Licensed under the Apache License, Version 2.0 (the "License");
-    you may not use this file except in compliance with the License.
-    You may obtain a copy of the License at
-
-        http://www.apache.org/licenses/LICENSE-2.0
-
-    Unless required by applicable law or agreed to in writing, software
-    distributed under the License is distributed on an "AS IS" BASIS,
-    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-    See the License for the specific language governing permissions and
-    limitations under the License.
+## License & Credit
+Forked from [**Genymobile/scrcpy**](https://github.com/Genymobile/scrcpy) v5.2 under the **Apache-2.0** license.  
+For official upstream `scrcpy` releases, always use <https://github.com/Genymobile/scrcpy>.
