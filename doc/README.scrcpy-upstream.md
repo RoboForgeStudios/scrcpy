@@ -10,15 +10,15 @@ their name contains `scrcpy`.**
 _pronounced "**scr**een **c**o**py**"_
 
 This application mirrors Android devices (video and audio) connected via USB or
-[TCP/IP](doc/connection.md#tcpip-wireless) and allows control using the
+[TCP/IP](connection.md#tcpip-wireless) and allows control using the
 computer's keyboard and mouse. It does not require _root_ access or an app
 installed on the device. It works on _Linux_, _Windows_, and _macOS_.
 
-[![Linux](https://img.shields.io/badge/Linux-download-orange?style=for-the-badge&logo=linux)](doc/linux.md)&nbsp;
-[![Windows](https://img.shields.io/badge/Windows-download-blue?style=for-the-badge&logo=windows)](doc/windows.md)&nbsp;
-[![macOS](https://img.shields.io/badge/macOS-download-brightgreen?style=for-the-badge&logo=apple)](doc/macos.md)&nbsp;
+[![Linux](https://img.shields.io/badge/Linux-download-orange?style=for-the-badge&logo=linux)](linux.md)&nbsp;
+[![Windows](https://img.shields.io/badge/Windows-download-blue?style=for-the-badge&logo=windows)](windows.md)&nbsp;
+[![macOS](https://img.shields.io/badge/macOS-download-brightgreen?style=for-the-badge&logo=apple)](macos.md)&nbsp;
 
-![screenshot](assets/screenshot-debian-600.jpg)
+![screenshot](../assets/screenshot-debian-600.jpg)
 
 It focuses on:
 
@@ -34,17 +34,17 @@ It focuses on:
 [lowlatency]: https://github.com/Genymobile/scrcpy/pull/646
 
 Its features include:
- - [audio forwarding](doc/audio.md) (Android 11+)
- - [recording](doc/recording.md)
- - [virtual display](doc/virtual-display.md)
- - mirroring with [Android device screen off](doc/device.md#turn-screen-off)
- - [copy-paste](doc/control.md#copy-paste) in both directions
- - [configurable quality](doc/video.md)
- - [camera mirroring](doc/camera.md) (Android 12+)
- - [mirroring as a webcam (V4L2)](doc/v4l2.md) (Linux-only)
+ - [audio forwarding](audio.md) (Android 11+)
+ - [recording](recording.md)
+ - [virtual display](virtual-display.md)
+ - mirroring with [Android device screen off](device.md#turn-screen-off)
+ - [copy-paste](control.md#copy-paste) in both directions
+ - [configurable quality](video.md)
+ - [camera mirroring](camera.md) (Android 12+)
+ - [mirroring as a webcam (V4L2)](v4l2.md) (Linux-only)
  - physical [keyboard][hid-keyboard] and [mouse][hid-mouse] simulation (HID)
- - [gamepad](doc/gamepad.md) support
- - [OTG mode](doc/otg.md)
+ - [gamepad](gamepad.md) support
+ - [OTG mode](otg.md)
  - and more…
 
 [hid-keyboard]: doc/keyboard.md#physical-keyboard-simulation
@@ -54,7 +54,7 @@ Its features include:
 
 The Android device requires at least API 21 (Android 5.0).
 
-[Audio forwarding](doc/audio.md) is supported for API >= 30 (Android 11+).
+[Audio forwarding](audio.md) is supported for API >= 30 (Android 11+).
 
 Make sure you [enabled USB debugging][enable-adb] on your device(s).
 
@@ -73,24 +73,24 @@ option is set.
 
 [control]: https://github.com/Genymobile/scrcpy/issues/70#issuecomment-373286323
 
-Note that USB debugging is not required to run scrcpy in [OTG mode](doc/otg.md).
+Note that USB debugging is not required to run scrcpy in [OTG mode](otg.md).
 
 
 ## Get the app
 
- - [Linux](doc/linux.md)
- - [Windows](doc/windows.md) (read [how to run](doc/windows.md#run))
- - [macOS](doc/macos.md)
+ - [Linux](linux.md)
+ - [Windows](windows.md) (read [how to run](windows.md#run))
+ - [macOS](macos.md)
 
 
 ## Must-know tips
 
- - [Reducing resolution](doc/video.md#size) may greatly improve performance
+ - [Reducing resolution](video.md#size) may greatly improve performance
    (`scrcpy -m1024`)
- - [_Right-click_](doc/mouse.md#mouse-bindings) triggers `BACK`
- - [_Middle-click_](doc/mouse.md#mouse-bindings) triggers `HOME`
- - <kbd>Alt</kbd>+<kbd>f</kbd> toggles [fullscreen](doc/window.md#fullscreen)
- - There are many other [shortcuts](doc/shortcuts.md)
+ - [_Right-click_](mouse.md#mouse-bindings) triggers `BACK`
+ - [_Middle-click_](mouse.md#mouse-bindings) triggers `HOME`
+ - <kbd>Alt</kbd>+<kbd>f</kbd> toggles [fullscreen](window.md#fullscreen)
+ - There are many other [shortcuts](shortcuts.md)
 
 
 ## Usage examples
@@ -153,31 +153,31 @@ Here are just some common examples.
 The application provides a lot of features and configuration options. They are
 documented in the following pages:
 
- - [Connection](doc/connection.md)
- - [Video](doc/video.md)
- - [Audio](doc/audio.md)
- - [Control](doc/control.md)
- - [Keyboard](doc/keyboard.md)
- - [Mouse](doc/mouse.md)
- - [Gamepad](doc/gamepad.md)
- - [Device](doc/device.md)
- - [Window](doc/window.md)
- - [Recording](doc/recording.md)
- - [Virtual display](doc/virtual-display.md)
- - [Tunnels](doc/tunnels.md)
- - [OTG](doc/otg.md)
- - [Camera](doc/camera.md)
- - [Video4Linux](doc/v4l2.md)
- - [Shortcuts](doc/shortcuts.md)
+ - [Connection](connection.md)
+ - [Video](video.md)
+ - [Audio](audio.md)
+ - [Control](control.md)
+ - [Keyboard](keyboard.md)
+ - [Mouse](mouse.md)
+ - [Gamepad](gamepad.md)
+ - [Device](device.md)
+ - [Window](window.md)
+ - [Recording](recording.md)
+ - [Virtual display](virtual-display.md)
+ - [Tunnels](tunnels.md)
+ - [OTG](otg.md)
+ - [Camera](camera.md)
+ - [Video4Linux](v4l2.md)
+ - [Shortcuts](shortcuts.md)
 
 
 ## Resources
 
- - [FAQ](FAQ.md)
+ - [FAQ](../FAQ.md)
  - [Translations][wiki] (not necessarily up to date)
- - [Build instructions](doc/build.md)
- - [Developers](doc/develop.md)
- - [Verify release signatures](doc/verify-release.md)
+ - [Build instructions](build.md)
+ - [Developers](develop.md)
+ - [Verify release signatures](verify-release.md)
 
 [wiki]: https://github.com/Genymobile/scrcpy/wiki
 
@@ -196,7 +196,7 @@ documented in the following pages:
 
 You can open an [issue] for bug reports, feature requests or general questions.
 
-For bug reports, please read the [FAQ](FAQ.md) first, you might find a solution
+For bug reports, please read the [FAQ](../FAQ.md) first, you might find a solution
 to your problem immediately.
 
 [issue]: https://github.com/Genymobile/scrcpy/issues

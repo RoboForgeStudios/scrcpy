@@ -164,6 +164,16 @@ TOOLS: list[dict[str, Any]] = [
         "description": "Return connected device serial, resolution, frame_id, and last foreground package/activity.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "android_pause",
+        "description": "Pause agent input actions (sets PAUSED_BY_HUMAN state and amber HUD indicator).",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "android_resume",
+        "description": "Resume agent input actions after human takeover (clicking inside the mirror window) or android_pause.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
 ]
 
 _client: ScrcpyAgentClient | None = None
@@ -264,6 +274,12 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     if name == "android_device_info":
         return c.device_info()
+
+    if name == "android_pause":
+        return c.pause()
+
+    if name == "android_resume":
+        return c.resume()
 
     raise ValueError(f"Unknown tool: {name}")
 

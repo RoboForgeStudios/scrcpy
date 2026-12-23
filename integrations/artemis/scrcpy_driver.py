@@ -38,14 +38,11 @@ from third_party.mobile_use.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-_DEFAULT_AGENT_MCP_DIR = r"<scrcpy-dir>\agent_mcp"
-
-
 def _load_agent_client_cls():
     candidates = [
         os.environ.get("SCRCPY_AGENT_MCP_DIR", ""),
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "scrcpy", "agent_mcp"),
-        r"<scrcpy-dir>\agent_mcp",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "agent_mcp"),
     ]
     for mcp_dir in candidates:
         if mcp_dir and os.path.isdir(mcp_dir):

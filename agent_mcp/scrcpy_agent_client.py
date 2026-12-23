@@ -405,6 +405,14 @@ class ScrcpyAgentClient:
     def set_screen_power(self, on: bool) -> dict[str, Any]:
         return self.call("screen.power", on=bool(on))
 
+    def pause(self) -> dict[str, Any]:
+        """Pause agent actions (same state as human clicking the mirror window)."""
+        return self.call("agent.pause")
+
+    def resume(self) -> dict[str, Any]:
+        """Resume agent actions after a pause or human takeover."""
+        return self.call("agent.resume")
+
     def assert_state(
         self,
         *,

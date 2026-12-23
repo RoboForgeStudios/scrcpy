@@ -132,7 +132,7 @@ Or double-click [`run_agent_mirror.bat`](run_agent_mirror.bat):
 .\build-agent\app\scrcpy.exe --hwdec=d3d11va --video-buffer=0 --no-audio --agent-api=127.0.0.1:27185
 ```
 * **Green dot** (top-left) = agent active.
-* **Click inside the mirror window** = instant **Human Takeover** (amber dot, blocks agent actions with `PAUSED_BY_HUMAN`).
+* **Click inside the mirror window** = instant **Human Takeover** (amber dot, blocks agent actions with `PAUSED_BY_HUMAN`). Resume via `agent.resume` over TCP or the `android_resume` MCP tool.
 
 ### 3. AI Sandbox (Isolated Virtual Display)
 Or double-click [`run_agent_sandbox.bat`](run_agent_sandbox.bat):
@@ -167,7 +167,7 @@ Works out of the box with **Antigravity**, **Claude Code**, **Cursor**, and **Co
 }
 ```
 
-Available MCP tools: `android_observe`, `android_tap`, `android_swipe`, `android_type`, `android_key`, `android_launch_app`, `android_wait_stable`, `android_assert_state`, `android_device_info`.
+Available MCP tools: `android_observe`, `android_tap`, `android_swipe`, `android_type`, `android_key`, `android_launch_app`, `android_wait_stable`, `android_assert_state`, `android_device_info`, `android_pause`, `android_resume`.
 
 ---
 

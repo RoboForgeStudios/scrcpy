@@ -43,7 +43,7 @@ Add this to your IDE's MCP config (replace `<scrcpy-dir>` with where you unzippe
 
 | Tool | What it does |
 |---|---|
-| `android_observe` | Captures a JPEG screenshot + compact UI tree (`~10–15 ms`) with clickable coordinates and `frame_id` |
+| `android_observe` | Captures a JPEG screenshot (saved to disk, returned as `screenshot_path`) + compact UI tree (`~10–15 ms`) with clickable coordinates and `frame_id` |
 | `android_tap` | Taps `(x, y)` with optional `expect_frame_id` (prevents clicking outdated coordinates) |
 | `android_swipe` | Swipes from `(x1, y1)` to `(x2, y2)` |
 | `android_type` | Types or replaces text inside the focused input field |
@@ -52,6 +52,8 @@ Add this to your IDE's MCP config (replace `<scrcpy-dir>` with where you unzippe
 | `android_wait_stable` | Waits until screen animations stop (replaces blind `sleep`) |
 | `android_assert_state` | Verifies real state (package name, visible text, or frame changed) so the AI doesn't falsely claim "done" |
 | `android_device_info` | Returns device serial, resolution, `frame_id`, and foreground package/activity |
+| `android_pause` | Pauses agent input actions (amber indicator in mirror HUD) |
+| `android_resume` | Resumes agent input actions after a human clicks inside the mirror window or calls `android_pause` |
 
 ---
 
@@ -61,7 +63,12 @@ Add this to your IDE's MCP config (replace `<scrcpy-dir>` with where you unzippe
 * `SCRCPY_WINDOW=1` — open the `scrcpy` mirror window with the live **Ghost Cursor** (click inside the window to pause the agent)
 * `SCRCPY_SANDBOX=1` — run the agent on an isolated `720×1280` virtual display so your main phone screen stays free
 * `SCRCPY_ALLOW_PACKAGES` / `SCRCPY_DENY_PACKAGES` — comma-separated package rules (supports trailing `*` wildcard)
-* `SCRCPY_AGENT_ATTACH=1` + `SCRCPY_AGENT_TOKEN=...` — connect to an already running `scrcpy --agent-api` window instead of spawning a new one
+* `SCRCPY_AGENT_ATTACH=1` + `SCRCPY_AGENT_TOKEN=...` — connect to an already running `scrcpy --agent-api` window (e.g. `run_agent_mirror.bat`) instead of spawning a second instance on port `27185`
+* `SCRCPY_SNAPSHOT_DIR` — directory where `android_observe` saves JPEG files (defaults to `<temp>/scrcpy_agent_snaps`)
+
+> **Notes:**
+> * `android_observe` returns a local JPEG path (`screenshot_path`) inside JSON text rather than an inline base64 MCP image block — works cleanly with AI coding IDEs that can read local files.
+> * Full `policy.toml` rules (`confirm_packages`, `max_actions_per_minute`) are applied via CLI flag `--agent-policy=<path>` on `scrcpy.exe`; MCP env vars cover `allow`/`deny` package lists.
 
 ## Files in This Folder
 * `mcp_server.py` — Standalone stdio MCP server (Python 3.10+, standard library only).

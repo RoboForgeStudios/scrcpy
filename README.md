@@ -19,8 +19,8 @@
 |---|---|---|
 | **Control your phone from Claude Code / Cursor / Antigravity / Codex** | [`agent_mcp/`](agent_mcp/README.md) | Ready-to-use **MCP bridge** — lets your AI assistant tap, swipe, type, read the screen, and verify your app directly from IDE chat. Zero `pip install`. |
 | **Speed up Google ARTEMIS** | [`integrations/artemis/`](integrations/artemis/README.md) | Drop-in driver (`ARTEMIS_DRIVER=scrcpy`) that speeds up ARTEMIS capture & input from ~3.4 s to ~12 ms while keeping all of ARTEMIS's LLM logic intact. |
-| **Watch your phone & agent live on PC** | `run_agent_mirror.bat` | Opens the fast `scrcpy` mirror window with a live **Ghost Cursor** (shows every agent tap/swipe). Click inside the window to instantly pause the agent. |
-| **Run the agent in the background without touching your screen** | `run_agent_sandbox.bat` | Starts an isolated **`720×1280` virtual display** with local keyboard (`--display-ime-policy=local`). Your main phone screen stays free. |
+| **Watch your phone & agent live on PC** | `run_agent_mirror.bat` | Opens the fast `scrcpy` mirror window with a live **Ghost Cursor** (shows every agent tap/swipe). Click inside the window to pause the agent (`PAUSED_BY_HUMAN`); resume with `agent.resume` or `android_resume`. |
+| **Run the agent in the background without touching your screen** | `run_agent_sandbox.bat` | Starts an isolated **`720×1280` virtual display** with local keyboard (`--display-ime-policy=local`). Video stays isolated; see [Known Limitations](#known-limitations) for `ui.dump`. |
 | **Drive your phone from Python / your own agent** | [`agent_mcp/scrcpy_agent_client.py`](agent_mcp/scrcpy_agent_client.py) | Zero-dependency Python SDK (or talk directly to `--agent-api=127.0.0.1:27185` with NDJSON). |
 
 ---
@@ -42,9 +42,9 @@ In a real **89-operation** test session inside a chess app (launch → skip spla
 ## Quick Start (Windows — No Build Needed)
 
 1. **Download & unzip** [`scrcpy-agent-win64-v5.2-agent.1.zip`](https://github.com/RoboForgeStudios/scrcpy/releases/latest) (all 103 runtime DLLs and `scrcpy-server` are bundled).
-2. Make sure **`adb`** is installed (from Android SDK `platform-tools`) and **USB debugging** is enabled on your phone.
+2. Make sure **`adb`** is installed (from Android SDK `platform-tools` — the `.bat` launchers and Python SDK auto-check `%LOCALAPPDATA%\Android\Sdk\platform-tools` even if it isn't in `PATH`) and **USB debugging** is enabled on your phone.
 3. **Choose one:**
-   - **Mirror + Agent HUD:** double-click `run_agent_mirror.bat`
+   - **Mirror + Agent HUD:** double-click `run_agent_mirror.bat` *(if you want MCP to attach to this already-open window instead of spawning a second instance, set `SCRCPY_AGENT_ATTACH=1` and `SCRCPY_AGENT_TOKEN=<token-from-console>`)*
    - **Background Virtual Display:** double-click `run_agent_sandbox.bat`
    - **Connect an AI IDE (MCP):** paste this into your MCP config (replace `<unzip-dir>` with where you unzipped the release):
      ```json
@@ -99,6 +99,13 @@ flowchart LR
 * **30 s crash/bug clips:** `video.clip_save` dumps the last 30 s of encoded H.264/H.265 straight from RAM in `< 1 ms`.
 
 ---
+
+## Known Limitations
+* **Prebuilt release is Windows x64 only:** There are no Windows-specific APIs in `app/src/agent/`, so Linux/macOS users can build from source with `meson` + Gradle, though `.bat` launchers and prebuilt binaries are currently Windows-only.
+* **Virtual display `ui.dump` scoping:** In sandbox mode (`--new-display`), video frames are strictly isolated to the virtual display, while `ui.dump` currently calls `getRootInActiveWindow()` — if you actively focus an app on the main screen, `ui.dump` may reflect that focused display. Filtering `UiAutomation.getWindows()` by `virtualDisplayId` is next on the roadmap.
+* **MCP screenshot delivery:** `android_observe` saves a JPEG to disk and returns `screenshot_path` inside JSON text (works seamlessly in coding IDEs with file-read tools), rather than returning an inline base64 MCP `image` content block.
+* **Human takeover resume:** Clicking inside the mirror window pauses the agent immediately (amber HUD indicator). To resume, call `agent.resume` over TCP or the `android_resume` MCP tool (a window hotkey is not wired yet).
+* **Full `policy.toml` via CLI:** `confirm_packages` and `max_actions_per_minute` are loaded via `--agent-policy=<path>`; MCP env vars cover `SCRCPY_ALLOW_PACKAGES` and `SCRCPY_DENY_PACKAGES`.
 
 ## Build from Source & Docs
 * **Full build guide (Windows MSYS2 + Gradle) & API reference:** [`AGENT_README.md`](AGENT_README.md)

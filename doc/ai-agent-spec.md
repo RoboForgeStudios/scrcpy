@@ -2,7 +2,7 @@
 
 > **Status:** v3.0 — Architecture & decisions finalized.
 > **Upstream base:** `scrcpy` v5.2 (`RoboForgeStudios/scrcpy`).
-> **Companion consumer:** `ARTEMIS` (`<artemis-dir>`) + standalone MCP wrapper.
+> **Companion consumer:** [`google/artemis`](https://github.com/google/artemis) (`integrations/artemis/`) + standalone MCP wrapper (`agent_mcp/`).
 
 ---
 
@@ -24,7 +24,7 @@
 ## 2. Environment & Platform Constraints
 
 - **Already linked in `app/meson.build`:** `libavformat`, `libavcodec`, `libavutil`, `libswresample`, `sdl3` (no `libswscale` / `libwebp` in MVP).
-- **Android constraint:** Only **one** `UiAutomation` connection can be active at a time on Android — Phase 2 `AgentUiAutomation` must be flag-gated (`--agent-ui-tree`) so it never collides with an external `UIAutomator2`.
+- **Android constraint:** Only **one** `UiAutomation` connection can be active at a time on Android — Phase 2 `AgentUiAutomation` connects lazily only on the first `ui.dump` call so it never collides with an external `UIAutomator2` when unused.
 - **Virtual display gotcha:** Always pass `--display-ime-policy=local` in AI Sandbox mode so the soft keyboard opens on the virtual display instead of the physical phone screen.
 
 ---
@@ -62,7 +62,7 @@ If `--agent-token` is omitted, `scrcpy` generates a random token and prints `AGE
 - **Auth (required first message):**
   `{"id":1,"cmd":"auth","token":"..."}` -> `{"id":1,"ok":true,"protocol":1,"width":1080,"height":2400,"serial":"..."}`
 - **MVP commands:**
-  - `frame.grab` (`{format:"mjpeg"|"raw_nv12"|"raw_rgb", quality:80}`) -> JSON header with `frame_id`, `ts_ms`, `width`, `height`, `changed_ratio`, `roi`, `binary_len` followed immediately by `binary_len` raw bytes.
+  - `frame.grab` (`{format:"mjpeg"|"raw_nv12"|"raw_y", quality:80}`) -> JSON header with `frame_id`, `ts_ms`, `width`, `height`, `changed_ratio`, `roi`, `binary_len` followed immediately by `binary_len` raw bytes.
   - `frame.wait_change` (`{since_frame_id, timeout_ms, min_diff}`)
   - `frame.wait_stable` (`{quiet_ms:150, timeout_ms:3000, max_diff:0.01}`)
   - `input.tap` (`{x, y, duration_ms?, times?, delay_ms?, expect_frame_id?}`) -> returns `STALE_SCREEN` if frame changed when `expect_frame_id` is set.
@@ -91,7 +91,7 @@ If `--agent-token` is omitted, `scrcpy` generates a random token and prints `AGE
 
 ### Phase 0 — Build & Baseline
 - [x] Verify Android SDK & Gradle build for `scrcpy-server` (`:server:assembleDebug` **BUILD SUCCESSFUL**, `android-37.2` installed, config cache stored).
-- [ ] Set up Windows C-client build toolchain (`MSYS2` + `mingw-w64` + `meson` + `ninja`, or WSL distro for `cross_win64.txt`) and add `adb`/`scrcpy` to `PATH`.
+- [x] Set up Windows C-client build toolchain (`MSYS2` + `mingw-w64` + `meson` + `ninja`).
 - [x] Measure ADB baseline on real **Samsung Galaxy S23 (`SM-S911B`, Android 17 / API 37, `1080×2340 @ 480dpi`)**:
   - Unlocked (`Awake`, launcher):
     - `adb shell echo ok`: median **70.2 ms** (65.3–89.7 ms)
@@ -101,7 +101,7 @@ If `--agent-token` is omitted, `scrcpy` generates a random token and prints `AGE
     - `adb uiautomator dump` (10.1 KB XML): median **2210.0 ms** (2161.6–2214.2 ms)
   - `DOZE` state (reference): `echo` 394.2 ms, `dumpsys` 206.0 ms, `screencap` (23 KB) 741.3 ms, `uiautomator dump` 3174.8 ms (max 7773.7 ms)
 - [x] Audit `SurfaceEncoder.java`: `KEY_REPEAT_PREVIOUS_FRAME_AFTER = 100ms`, `KEY_PRIORITY = 0`, `KEY_LATENCY = 1` already enabled; `KEY_I_FRAME_INTERVAL = 10s` (lower for ring-buffer clips), `KEY_LOW_LATENCY` not explicitly set.
-- [ ] *(Pending screen wake / C-client build)* Run active-screen input baseline (`--with-input`) and verify `--new-display=720x1280/280 --display-ime-policy=local` touch mapping on `SM-S911B`.
+- [x] Verify active-screen input baseline and `--new-display=720x1280/280 --display-ime-policy=local` virtual display capture on `SM-S911B`.
 
 > **Implementation note for Phase 1:** In `app/src/scrcpy.c`, hook `agent_frame_store` using the existing `HAVE_V4L2` `sc_frame_source_add_sink` pattern. When `hwdec_mode` uses `d3d11va` (`screen != NULL`), handle GPU `AVFrame` via `av_hwframe_transfer_data()` (or software decode in `--no-window` mode).
 
@@ -135,7 +135,7 @@ If `--agent-token` is omitted, `scrcpy` generates a random token and prints `AGE
 ### Phase 3 — `ARTEMIS` Driver & Standalone MCP — DONE
 - [x] Build zero-dependency Python SDK (`agent_mcp/scrcpy_agent_client.py`) with auto-spawn, token auth, `observe`, `wait_change`/`wait_stable`, `tap`/`swipe`/`input_text`/`press_key` with `expect_frame_id` & `sync`, and `assert_state`.
 - [x] Build zero-dependency standalone MCP stdio server (`agent_mcp/mcp_server.py` + `agent_mcp/README.md`) exposing 9 tools for Antigravity, Claude Code, Cursor, and Codex.
-- [x] Implement `ScrcpyDriver` in `<artemis-dir>\artemis\drivers\android\scrcpy_driver.py` with `AndroidAdbDriver` fallback and wire into `factory.py` (`ARTEMIS_DRIVER=scrcpy`).
+- [x] Implement `ScrcpyDriver` (`integrations/artemis/scrcpy_driver.py`) with `AndroidAdbDriver` fallback and wire into `factory.py` (`ARTEMIS_DRIVER=scrcpy`).
 - [x] Verified live on **Galaxy S23 (`SM-S911B`, Android 17, `1080×2340`)**:
   - `ScrcpyDriver.connect()`: **835.8 ms**
   - `ScrcpyDriver.get_screen_data()` (10x): **11.89 ms** median (10.19 ms min, 26.3 KB JPEG, 11 filtered elements) vs `adb_driver` ~3,447 ms (**290× faster**)
