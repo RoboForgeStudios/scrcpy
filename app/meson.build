@@ -1,5 +1,11 @@
 src = [
     'src/main.c',
+    'src/agent/agent_api.c',
+    'src/agent/agent_clip_buffer.c',
+    'src/agent/agent_frame_diff.c',
+    'src/agent/agent_frame_store.c',
+    'src/agent/agent_hud.c',
+    'src/agent/agent_policy.c',
     'src/adb/adb.c',
     'src/adb/adb_device.c',
     'src/adb/adb_parser.c',

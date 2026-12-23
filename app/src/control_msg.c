@@ -194,6 +194,20 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
                                       SC_CONTROL_MSG_SCAN_FILE_PATH_MAX_LENGTH);
             return 1 + len;
         };
+        case SC_CONTROL_MSG_TYPE_AGENT_GET_UI_TREE:
+            sc_write64be(&buf[1], msg->agent_get_ui_tree.request_id);
+            sc_write32be(&buf[9], msg->agent_get_ui_tree.max_nodes);
+            sc_write32be(&buf[13], msg->agent_get_ui_tree.max_depth);
+            buf[17] = msg->agent_get_ui_tree.flags;
+            return 18;
+        case SC_CONTROL_MSG_TYPE_AGENT_ACTION_PING:
+            sc_write64be(&buf[1], msg->agent_action_ping.sequence);
+            return 9;
+        case SC_CONTROL_MSG_TYPE_AGENT_REPLACE_TEXT: {
+            size_t len = write_string(&buf[1], msg->agent_replace_text.text,
+                                      SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH);
+            return 1 + len;
+        }
         case SC_CONTROL_MSG_TYPE_EXPAND_NOTIFICATION_PANEL:
         case SC_CONTROL_MSG_TYPE_EXPAND_SETTINGS_PANEL:
         case SC_CONTROL_MSG_TYPE_COLLAPSE_PANELS:
@@ -362,7 +376,10 @@ sc_control_msg_is_droppable(const struct sc_control_msg *msg) {
     // Cannot drop UHID_DESTROY messages either, because a further UHID_CREATE
     // with the same id may fail.
     return msg->type != SC_CONTROL_MSG_TYPE_UHID_CREATE
-        && msg->type != SC_CONTROL_MSG_TYPE_UHID_DESTROY;
+        && msg->type != SC_CONTROL_MSG_TYPE_UHID_DESTROY
+        && msg->type != SC_CONTROL_MSG_TYPE_AGENT_GET_UI_TREE
+        && msg->type != SC_CONTROL_MSG_TYPE_AGENT_ACTION_PING
+        && msg->type != SC_CONTROL_MSG_TYPE_AGENT_REPLACE_TEXT;
 }
 
 void
@@ -379,6 +396,9 @@ sc_control_msg_destroy(struct sc_control_msg *msg) {
             break;
         case SC_CONTROL_MSG_TYPE_SCAN_FILE:
             free(msg->scan_file.path);
+            break;
+        case SC_CONTROL_MSG_TYPE_AGENT_REPLACE_TEXT:
+            free(msg->agent_replace_text.text);
             break;
         default:
             // do nothing

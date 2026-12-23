@@ -39,6 +39,34 @@ public class DeviceMessageWriter {
                 dos.writeShort(data.length);
                 dos.write(data);
                 break;
+            case DeviceMessage.TYPE_ACTION_ACK:
+                dos.writeLong(msg.getSequence());
+                dos.writeByte(msg.getFlags());
+                dos.writeLong(msg.getTimestampNs());
+                break;
+            case DeviceMessage.TYPE_FOREGROUND_CHANGED: {
+                byte[] pkg = msg.getText().getBytes(StandardCharsets.UTF_8);
+                byte[] act = msg.getText2().getBytes(StandardCharsets.UTF_8);
+                int pkgLen = Math.min(pkg.length, 255);
+                int actLen = Math.min(act.length, 255);
+                dos.writeByte(pkgLen);
+                dos.write(pkg, 0, pkgLen);
+                dos.writeByte(actLen);
+                dos.write(act, 0, actLen);
+                break;
+            }
+            case DeviceMessage.TYPE_UI_TREE: {
+                byte[] json = msg.getData();
+                int jsonLen = json != null ? json.length : 0;
+                dos.writeLong(msg.getSequence());
+                dos.writeByte(msg.getFlags());
+                dos.writeInt(msg.getId());
+                dos.writeInt(jsonLen);
+                if (jsonLen > 0) {
+                    dos.write(json, 0, jsonLen);
+                }
+                break;
+            }
             default:
                 throw new ControlProtocolException("Unknown event type: " + type);
         }

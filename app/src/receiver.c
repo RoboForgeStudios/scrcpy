@@ -29,6 +29,8 @@ sc_receiver_init(struct sc_receiver *receiver, sc_socket control_socket,
     receiver->control_socket = control_socket;
     receiver->acksync = NULL;
     receiver->uhid_devices = NULL;
+    receiver->on_agent_msg = NULL;
+    receiver->agent_userdata = NULL;
 
     assert(cbs && cbs->on_ended);
     receiver->cbs = cbs;
@@ -154,6 +156,14 @@ process_msg(struct sc_receiver *receiver, struct sc_device_msg *msg) {
                 return;
             }
 
+            break;
+        case DEVICE_MSG_TYPE_ACTION_ACK:
+        case DEVICE_MSG_TYPE_FOREGROUND_CHANGED:
+        case DEVICE_MSG_TYPE_UI_TREE:
+            if (receiver->on_agent_msg) {
+                receiver->on_agent_msg(msg, receiver->agent_userdata);
+            }
+            sc_device_msg_destroy(msg);
             break;
     }
 }

@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include "audio_player.h"
+#include "agent/agent_api.h"
 #include "controller.h"
 #include "decoder.h"
 #include "demuxer.h"
@@ -61,6 +62,7 @@ struct scrcpy {
     struct sc_video_regulator v4l2_regulator;
 #endif
     struct sc_controller controller;
+    struct sc_agent_api agent_api;
     struct sc_file_pusher file_pusher;
 #ifdef HAVE_USB
     struct sc_usb usb;
@@ -378,6 +380,8 @@ scrcpy(struct scrcpy_options *options) {
 #endif
     bool controller_initialized = false;
     bool controller_started = false;
+    bool agent_api_initialized = false;
+    bool agent_api_started = false;
     bool screen_initialized = false;
     bool timeout_initialized = false;
     bool timeout_started = false;
@@ -832,7 +836,7 @@ aoa_complete:
         screen_initialized = true;
     }
 
-    bool needs_video_decoder = options->video_playback;
+    bool needs_video_decoder = options->video_playback || !!options->agent_api;
     bool needs_audio_decoder = options->audio_playback;
 #ifdef HAVE_V4L2
     needs_video_decoder |= !!options->v4l2_device;
@@ -945,6 +949,49 @@ aoa_complete:
     }
 #endif
 
+    if (options->agent_api) {
+        struct sc_agent_api_params agent_params = {
+            .bind_spec = options->agent_api,
+            .token = options->agent_token,
+            .allow_packages = options->agent_allow_packages,
+            .deny_packages = options->agent_deny_packages,
+            .policy_file = options->agent_policy_file,
+            .serial = serial,
+            .controller = controller,
+        };
+        if (!sc_agent_api_init(&s->agent_api, &agent_params)) {
+            goto end;
+        }
+        agent_api_initialized = true;
+
+        if (controller) {
+            sc_controller_configure_agent(controller,
+                                          sc_agent_api_on_device_msg,
+                                          &s->agent_api);
+        }
+
+        if (options->video) {
+            sc_packet_source_add_sink(&s->video_demuxer.packet_source,
+                                      &s->agent_api.clip_buffer.packet_sink);
+        }
+
+        if (screen_initialized) {
+            s->screen.agent_hud = &s->agent_api.hud;
+            s->screen.on_agent_takeover = sc_agent_api_human_takeover;
+            s->screen.agent_takeover_userdata = &s->agent_api;
+        }
+
+        if (video_decoder_initialized) {
+            sc_frame_source_add_sink(&s->video_decoder.frame_source,
+                                     &s->agent_api.frame_store.frame_sink);
+        }
+
+        if (!sc_agent_api_start(&s->agent_api)) {
+            goto end;
+        }
+        agent_api_started = true;
+    }
+
     // Now that the header values have been consumed, the socket(s) will
     // receive the stream(s). Start the demuxer(s).
 
@@ -1035,6 +1082,17 @@ end:
         sc_usb_stop(&s->usb);
     }
 #endif
+    if (agent_api_initialized) {
+        if (screen_initialized) {
+            s->screen.agent_hud = NULL;
+            s->screen.on_agent_takeover = NULL;
+            s->screen.agent_takeover_userdata = NULL;
+        }
+        sc_agent_api_stop(&s->agent_api);
+    }
+    if (agent_api_started) {
+        sc_agent_api_join(&s->agent_api);
+    }
     if (controller_started) {
         sc_controller_stop(&s->controller);
     }
@@ -1162,6 +1220,9 @@ end:
         sc_file_pusher_destroy(&s->file_pusher);
     }
 
+    if (agent_api_initialized) {
+        sc_agent_api_destroy(&s->agent_api);
+    }
     if (controller_started) {
         sc_controller_join(&s->controller);
     }

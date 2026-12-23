@@ -154,10 +154,21 @@ sc_cond_timedwait(sc_cond *cond, sc_mutex *mutex, sc_tick deadline) {
         return false; // timeout
     }
 
-    // Round up to the next millisecond to guarantee that the deadline is
-    // reached when returning due to timeout
-    uint32_t ms = SC_TICK_TO_MS(deadline - now + SC_TICK_FROM_MS(1) - 1);
-    bool signaled = SDL_WaitConditionTimeout(cond->cond, mutex->mutex, ms);
+    // Round up to the next millisecond and loop on early Windows timer wakeups
+    // so the deadline is strictly reached on timeout.
+    bool signaled = false;
+    for (;;) {
+        sc_tick remaining = deadline - now;
+        if (remaining <= 0) {
+            break;
+        }
+        uint32_t ms = SC_TICK_TO_MS(remaining + SC_TICK_FROM_MS(1) - 1);
+        signaled = SDL_WaitConditionTimeout(cond->cond, mutex->mutex, ms);
+        if (signaled) {
+            break;
+        }
+        now = sc_tick_now();
+    }
 #ifndef NDEBUG
     atomic_store_explicit(&mutex->locker, sc_thread_get_id(),
                           memory_order_relaxed);

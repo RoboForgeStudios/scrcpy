@@ -64,6 +64,12 @@ public class ControlMessageReader {
                 return parseResizeDisplay();
             case ControlMessage.TYPE_SCAN_FILE:
                 return parseScanFile();
+            case ControlMessage.TYPE_AGENT_GET_UI_TREE:
+                return parseAgentGetUiTree();
+            case ControlMessage.TYPE_AGENT_ACTION_PING:
+                return parseAgentActionPing();
+            case ControlMessage.TYPE_AGENT_REPLACE_TEXT:
+                return parseAgentReplaceText();
             default:
                 throw new ControlProtocolException("Unknown event type: " + type);
         }
@@ -188,6 +194,24 @@ public class ControlMessageReader {
     private ControlMessage parseScanFile() throws IOException {
         String path = parseString();
         return ControlMessage.createScanFile(path);
+    }
+
+    private ControlMessage parseAgentGetUiTree() throws IOException {
+        long requestId = dis.readLong();
+        int maxNodes = dis.readInt();
+        int maxDepth = dis.readInt();
+        int flags = dis.readUnsignedByte();
+        return ControlMessage.createAgentGetUiTree(requestId, maxNodes, maxDepth, flags);
+    }
+
+    private ControlMessage parseAgentActionPing() throws IOException {
+        long sequence = dis.readLong();
+        return ControlMessage.createAgentActionPing(sequence);
+    }
+
+    private ControlMessage parseAgentReplaceText() throws IOException {
+        String text = parseString();
+        return ControlMessage.createAgentReplaceText(text);
     }
 
     private Position parsePosition() throws IOException {

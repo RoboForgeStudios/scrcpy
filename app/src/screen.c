@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "agent/agent_hud.h"
 
 #include <assert.h>
 #include <string.h>
@@ -351,6 +352,9 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
     }
 
 end:
+    if (screen->agent_hud) {
+        sc_agent_hud_render(screen->agent_hud, renderer, &screen->rect);
+    }
     sc_sdl_render_present(renderer);
 }
 
@@ -531,6 +535,9 @@ bool
 sc_screen_init(struct sc_screen *screen,
                const struct sc_screen_params *params) {
     screen->controller = params->controller;
+    screen->agent_hud = NULL;
+    screen->on_agent_takeover = NULL;
+    screen->agent_takeover_userdata = NULL;
 
     screen->resize_pending = false;
     screen->window_shown = false;
@@ -1307,6 +1314,10 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
             && sc_mouse_capture_handle_event(&screen->mc, event)) {
         // The mouse capture handler consumed the event
         return true;
+    }
+
+    if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && screen->on_agent_takeover) {
+        screen->on_agent_takeover(screen->agent_takeover_userdata);
     }
 
     sc_input_manager_handle_event(&screen->im, event);

@@ -375,6 +375,11 @@ struct scrcpy_options {
     bool flex_display;
     bool ignore_video_encoder_constraints;
     bool update_terminal_title;
+    const char *agent_api;
+    const char *agent_token;
+    const char *agent_allow_packages;
+    const char *agent_deny_packages;
+    const char *agent_policy_file;
 };
 
 extern const struct scrcpy_options scrcpy_options_default;

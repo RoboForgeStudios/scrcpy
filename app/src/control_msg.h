@@ -50,6 +50,9 @@ enum sc_control_msg_type {
     SC_CONTROL_MSG_TYPE_CAMERA_ZOOM_OUT,
     SC_CONTROL_MSG_TYPE_RESIZE_DISPLAY,
     SC_CONTROL_MSG_TYPE_SCAN_FILE,
+    SC_CONTROL_MSG_TYPE_AGENT_GET_UI_TREE,
+    SC_CONTROL_MSG_TYPE_AGENT_ACTION_PING,
+    SC_CONTROL_MSG_TYPE_AGENT_REPLACE_TEXT,
 };
 
 enum sc_copy_key {
@@ -128,6 +131,18 @@ struct sc_control_msg {
         struct {
             char *path; // owned, to be freed by free()
         } scan_file;
+        struct {
+            uint64_t request_id;
+            uint32_t max_nodes;
+            uint32_t max_depth;
+            uint8_t flags;
+        } agent_get_ui_tree;
+        struct {
+            uint64_t sequence;
+        } agent_action_ping;
+        struct {
+            char *text; // owned, to be freed by free()
+        } agent_replace_text;
     };
 };
 

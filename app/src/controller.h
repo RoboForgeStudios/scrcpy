@@ -53,6 +53,11 @@ sc_controller_configure(struct sc_controller *controller,
                         struct sc_uhid_devices *uhid_devices);
 
 void
+sc_controller_configure_agent(struct sc_controller *controller,
+                              sc_receiver_agent_msg_cb cb,
+                              void *userdata);
+
+void
 sc_controller_destroy(struct sc_controller *controller);
 
 bool

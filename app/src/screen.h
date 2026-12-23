@@ -41,6 +41,9 @@ struct sc_screen {
     bool flex_display;
 
     struct sc_controller *controller;
+    struct sc_agent_hud *agent_hud;
+    void (*on_agent_takeover)(void *userdata);
+    void *agent_takeover_userdata;
 
     struct sc_screen_bg_color {
         uint8_t r;

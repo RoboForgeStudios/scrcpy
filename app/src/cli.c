@@ -114,6 +114,11 @@ enum {
     OPT_HWDEC,
     OPT_VD_NAME,
     OPT_VD_DESKTOP_MODE,
+    OPT_AGENT_API,
+    OPT_AGENT_TOKEN,
+    OPT_AGENT_ALLOW_PACKAGES,
+    OPT_AGENT_DENY_PACKAGES,
+    OPT_AGENT_POLICY,
 };
 
 struct sc_option {
@@ -455,6 +460,41 @@ static const struct sc_option options[] = {
     {
         .shortopt = 'K',
         .text = "Same as --keyboard=uhid, or --keyboard=aoa if --otg is set.",
+    },
+    {
+        .longopt_id = OPT_AGENT_API,
+        .longopt = "agent-api",
+        .argdesc = "[host:]port",
+        .text = "Start local NDJSON+binary AI agent IPC server (default host: "
+                "127.0.0.1). Works with or without --no-window.",
+    },
+    {
+        .longopt_id = OPT_AGENT_TOKEN,
+        .longopt = "agent-token",
+        .argdesc = "token",
+        .text = "Bearer token for --agent-api auth. Generated randomly if "
+                "omitted and printed on AGENT_API_READY.",
+    },
+    {
+        .longopt_id = OPT_AGENT_ALLOW_PACKAGES,
+        .longopt = "agent-allow-packages",
+        .argdesc = "pkg1,pkg2",
+        .text = "Comma-separated package allowlist for app.start (supports "
+                "trailing '*' prefix wildcard).",
+    },
+    {
+        .longopt_id = OPT_AGENT_DENY_PACKAGES,
+        .longopt = "agent-deny-packages",
+        .argdesc = "pkg1,pkg2",
+        .text = "Comma-separated package denylist for app.start (supports "
+                "trailing '*' prefix wildcard).",
+    },
+    {
+        .longopt_id = OPT_AGENT_POLICY,
+        .longopt = "agent-policy",
+        .argdesc = "path",
+        .text = "Path to policy.toml (allow/deny/confirm packages, "
+                "max_actions_per_minute).",
     },
     {
         .longopt_id = OPT_KEEP_ACTIVE,
@@ -3011,6 +3051,21 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_KEEP_ACTIVE:
                 opts->keep_active = true;
                 break;
+            case OPT_AGENT_API:
+                opts->agent_api = optarg;
+                break;
+            case OPT_AGENT_TOKEN:
+                opts->agent_token = optarg;
+                break;
+            case OPT_AGENT_ALLOW_PACKAGES:
+                opts->agent_allow_packages = optarg;
+                break;
+            case OPT_AGENT_DENY_PACKAGES:
+                opts->agent_deny_packages = optarg;
+                break;
+            case OPT_AGENT_POLICY:
+                opts->agent_policy_file = optarg;
+                break;
             case OPT_BACKGROUND_COLOR:
                 if (!parse_hex_color(optarg, &opts->background_color)) {
                     return false;
@@ -3097,7 +3152,7 @@ validate_args(struct scrcpy_cli_args *args) {
     }
 
     if (opts->video && !opts->video_playback && !opts->record_filename
-            && !v4l2) {
+            && !v4l2 && !opts->agent_api) {
         LOGI("No video playback, no recording, no V4L2 sink: video disabled");
         opts->video = false;
     }

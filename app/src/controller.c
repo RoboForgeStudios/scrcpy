@@ -78,6 +78,14 @@ sc_controller_configure(struct sc_controller *controller,
 }
 
 void
+sc_controller_configure_agent(struct sc_controller *controller,
+                              sc_receiver_agent_msg_cb cb,
+                              void *userdata) {
+    controller->receiver.on_agent_msg = cb;
+    controller->receiver.agent_userdata = userdata;
+}
+
+void
 sc_controller_destroy(struct sc_controller *controller) {
     sc_cond_destroy(&controller->msg_cond);
     sc_mutex_destroy(&controller->mutex);

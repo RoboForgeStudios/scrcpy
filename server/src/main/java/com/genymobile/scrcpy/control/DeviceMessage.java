@@ -5,11 +5,17 @@ public final class DeviceMessage {
     public static final int TYPE_CLIPBOARD = 0;
     public static final int TYPE_ACK_CLIPBOARD = 1;
     public static final int TYPE_UHID_OUTPUT = 2;
+    public static final int TYPE_ACTION_ACK = 3;
+    public static final int TYPE_FOREGROUND_CHANGED = 4;
+    public static final int TYPE_UI_TREE = 5;
 
     private int type;
     private String text;
+    private String text2;
     private long sequence;
+    private long timestampNs;
     private int id;
+    private int flags;
     private byte[] data;
 
     private DeviceMessage() {
@@ -37,6 +43,33 @@ public final class DeviceMessage {
         return event;
     }
 
+    public static DeviceMessage createActionAck(long sequence, boolean ok, long timestampNs) {
+        DeviceMessage event = new DeviceMessage();
+        event.type = TYPE_ACTION_ACK;
+        event.sequence = sequence;
+        event.flags = ok ? 1 : 0;
+        event.timestampNs = timestampNs;
+        return event;
+    }
+
+    public static DeviceMessage createForegroundChanged(String pkg, String activity) {
+        DeviceMessage event = new DeviceMessage();
+        event.type = TYPE_FOREGROUND_CHANGED;
+        event.text = pkg != null ? pkg : "";
+        event.text2 = activity != null ? activity : "";
+        return event;
+    }
+
+    public static DeviceMessage createUiTree(long requestId, int flags, int elapsedMs, byte[] jsonUtf8) {
+        DeviceMessage event = new DeviceMessage();
+        event.type = TYPE_UI_TREE;
+        event.sequence = requestId;
+        event.flags = flags;
+        event.id = elapsedMs;
+        event.data = jsonUtf8;
+        return event;
+    }
+
     public int getType() {
         return type;
     }
@@ -55,5 +88,17 @@ public final class DeviceMessage {
 
     public byte[] getData() {
         return data;
+    }
+
+    public String getText2() {
+        return text2;
+    }
+
+    public long getTimestampNs() {
+        return timestampNs;
+    }
+
+    public int getFlags() {
+        return flags;
     }
 }

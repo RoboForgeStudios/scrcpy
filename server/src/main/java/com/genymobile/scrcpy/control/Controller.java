@@ -1,6 +1,7 @@
 package com.genymobile.scrcpy.control;
 
 import com.genymobile.scrcpy.AndroidVersions;
+import com.genymobile.scrcpy.agent.AgentUiAutomation;
 import com.genymobile.scrcpy.AsyncProcessor;
 import com.genymobile.scrcpy.CleanUp;
 import com.genymobile.scrcpy.Options;
@@ -84,6 +85,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     private Thread keepActiveThread;
 
     private UhidManager uhidManager;
+    private AgentUiAutomation agentUiAutomation;
 
     private final boolean camera;
     private final int displayId;
@@ -286,6 +288,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 if (uhidManager != null) {
                     uhidManager.closeAll();
                 }
+                if (agentUiAutomation != null) {
+                    agentUiAutomation.close();
+                }
                 listener.onTerminated(true);
             }
         }, "control-recv");
@@ -416,6 +421,39 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 case ControlMessage.TYPE_SCAN_FILE:
                     scanFile(msg.getText());
                     return true;
+                case ControlMessage.TYPE_AGENT_GET_UI_TREE: {
+                    if (agentUiAutomation == null) {
+                        agentUiAutomation = new AgentUiAutomation(sender);
+                    }
+                    boolean includeInvisible = (msg.getAction() & 1) != 0;
+                    AgentUiAutomation.DumpResult res = agentUiAutomation.dumpUiTree(
+                            msg.getWidth(), msg.getHeight(), includeInvisible);
+                    if (sender != null) {
+                        sender.send(DeviceMessage.createUiTree(
+                                msg.getSequence(), res.flags, res.elapsedMs, res.jsonUtf8));
+                    }
+                    return true;
+                }
+                case ControlMessage.TYPE_AGENT_ACTION_PING:
+                    if (sender != null) {
+                        sender.send(DeviceMessage.createActionAck(
+                                msg.getSequence(), true, SystemClock.elapsedRealtimeNanos()));
+                    }
+                    return true;
+                case ControlMessage.TYPE_AGENT_REPLACE_TEXT: {
+                    boolean replaced = false;
+                    if (agentUiAutomation != null) {
+                        replaced = agentUiAutomation.replaceFocusedText(msg.getText());
+                    }
+                    if (!replaced && supportsInputEvents) {
+                        injectKeycode(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 0, KeyEvent.META_CTRL_ON);
+                        injectKeycode(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_A, 0, KeyEvent.META_CTRL_ON);
+                        injectKeycode(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0);
+                        injectKeycode(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0);
+                        setClipboard(msg.getText(), true, ControlMessage.SEQUENCE_INVALID);
+                    }
+                    return true;
+                }
                 default:
                     // fall through
             }

@@ -30,6 +30,9 @@ public final class ControlMessage {
     public static final int TYPE_CAMERA_ZOOM_OUT = 20;
     public static final int TYPE_RESIZE_DISPLAY = 21;
     public static final int TYPE_SCAN_FILE = 22;
+    public static final int TYPE_AGENT_GET_UI_TREE = 23;
+    public static final int TYPE_AGENT_ACTION_PING = 24;
+    public static final int TYPE_AGENT_REPLACE_TEXT = 25;
 
     public static final long SEQUENCE_INVALID = 0;
 
@@ -192,6 +195,30 @@ public final class ControlMessage {
         ControlMessage msg = new ControlMessage();
         msg.type = TYPE_SCAN_FILE;
         msg.text = path;
+        return msg;
+    }
+
+    public static ControlMessage createAgentGetUiTree(long requestId, int maxNodes, int maxDepth, int flags) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_AGENT_GET_UI_TREE;
+        msg.sequence = requestId;
+        msg.width = maxNodes;
+        msg.height = maxDepth;
+        msg.action = flags;
+        return msg;
+    }
+
+    public static ControlMessage createAgentActionPing(long sequence) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_AGENT_ACTION_PING;
+        msg.sequence = sequence;
+        return msg;
+    }
+
+    public static ControlMessage createAgentReplaceText(String text) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_AGENT_REPLACE_TEXT;
+        msg.text = text;
         return msg;
     }
 

@@ -10,6 +10,10 @@
 #include "util/net.h"
 #include "util/thread.h"
 
+struct sc_device_msg;
+typedef void (*sc_receiver_agent_msg_cb)(const struct sc_device_msg *msg,
+                                         void *userdata);
+
 // receive events from the device
 // managed by the controller
 struct sc_receiver {
@@ -19,6 +23,9 @@ struct sc_receiver {
 
     struct sc_acksync *acksync;
     struct sc_uhid_devices *uhid_devices;
+
+    sc_receiver_agent_msg_cb on_agent_msg;
+    void *agent_userdata;
 
     const struct sc_receiver_callbacks *cbs;
     void *cbs_userdata;

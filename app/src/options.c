@@ -126,6 +126,11 @@ const struct scrcpy_options scrcpy_options_default = {
     .flex_display = false,
     .ignore_video_encoder_constraints = false,
     .update_terminal_title = true,
+    .agent_api = NULL,
+    .agent_token = NULL,
+    .agent_allow_packages = NULL,
+    .agent_deny_packages = NULL,
+    .agent_policy_file = NULL,
 };
 
 enum sc_orientation
