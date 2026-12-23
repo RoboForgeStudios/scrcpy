@@ -1,0 +1,15 @@
+# Example policy file for `scrcpy --agent-api=... --agent-policy=examples/policy.example.toml`
+# Lists are comma-separated package names; trailing '*' acts as a prefix wildcard.
+
+# If non-empty, ONLY matching packages may be launched via app.start
+# allow_packages = "com.example.*,com.android.settings"
+
+# Always blocked from app.start (returns POLICY_DENIED)
+deny_packages = "com.bank.*,com.blocked.*"
+
+# Requires explicit human confirmation before app.start (returns CONFIRM_REQUIRED)
+# Use guard.confirm_proof to show a raw JPEG screenshot to the user.
+confirm_packages = "com.android.vending,com.samsung.android.spay"
+
+# Sliding-window rate limit for agent input commands (0 = unlimited)
+max_actions_per_minute = 120
