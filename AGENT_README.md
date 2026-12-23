@@ -171,6 +171,12 @@ Available MCP tools: `android_observe`, `android_tap`, `android_swipe`, `android
 
 ---
 
+## ARTEMIS Integration (`ARTEMIS_DRIVER=scrcpy`)
+
+To accelerate [**google/artemis**](https://github.com/google/artemis) with `scrcpy-agent` (replacing `adb shell input`, `screencap`, and `uiautomator dump` while keeping all of ARTEMIS's LLM planner, Web UI, and MCP tools intact), see [`integrations/artemis/README.md`](integrations/artemis/README.md).
+
+---
+
 ## Python SDK Example
 
 ```python

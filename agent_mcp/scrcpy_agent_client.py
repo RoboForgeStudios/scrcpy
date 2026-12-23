@@ -15,7 +15,25 @@ import subprocess
 import time
 from typing import Any
 
-DEFAULT_SCRCPY_EXE = r"<scrcpy-dir>\build-agent\app\scrcpy.exe"
+def _find_scrcpy_exe() -> str:
+    env_exe = os.environ.get("SCRCPY_AGENT_EXE")
+    if env_exe and os.path.isfile(env_exe):
+        return env_exe
+    repo_root = Path(__file__).resolve().parent.parent
+    candidates = [
+        repo_root / "build-agent" / "app" / "scrcpy.exe",
+        repo_root / "build-agent" / "app" / "scrcpy",
+        repo_root / "scrcpy.exe",
+        repo_root / "scrcpy",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    import shutil
+
+    return shutil.which("scrcpy") or str(repo_root / "build-agent" / "app" / "scrcpy.exe")
+
+
 DEFAULT_EXTRA_PATHS = [
     r"C:\msys64\ucrt64\bin",
     os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Android\Sdk\platform-tools"),
@@ -72,7 +90,7 @@ class ScrcpyAgentClient:
         startup_timeout: float = 15.0,
     ) -> "ScrcpyAgentClient":
         """Spawn scrcpy with --agent-api and return an authenticated client."""
-        exe = scrcpy_exe or os.environ.get("SCRCPY_AGENT_EXE") or DEFAULT_SCRCPY_EXE
+        exe = scrcpy_exe or _find_scrcpy_exe()
         args = [
             exe,
             f"--agent-api=127.0.0.1:{port}",
