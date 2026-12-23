@@ -167,7 +167,7 @@ Works out of the box with **Antigravity**, **Claude Code**, **Cursor**, and **Co
 }
 ```
 
-Available MCP tools: `android_observe`, `android_tap`, `android_swipe`, `android_type`, `android_key`, `android_launch_app`, `android_wait_stable`, `android_assert_state`, `android_device_info`, `android_pause`, `android_resume`.
+Available MCP tools (16): `android_observe` *(inline JPEG)*, `android_tap_element`, `android_type_into`, `android_wait_for`, `android_handle_dialog`, `android_compose_audit`, `android_tap`, `android_swipe`, `android_type`, `android_key`, `android_launch_app`, `android_wait_stable`, `android_assert_state`, `android_device_info`, `android_pause`, `android_resume`.
 
 ---
 
@@ -223,7 +223,7 @@ Push events (no `id`): `screen.changed`, `activity.changed`, `agent.paused`.
 
 ## Known Limitations & Roadmap
 
-* **Virtual display `ui.dump` scoping:** `getRootInActiveWindow()` currently reflects the focused display. Filtering `UiAutomation.getWindows()` by `virtualDisplayId` is planned next.
+* **Virtual display `ui.dump` scoping:** Supported on Android 11+ (API 30+) via `UiAutomation.getWindowsOnAllDisplays()` filtered by `virtualDisplayId`.
 * **Compose resource IDs:** Apps built with Jetpack Compose only expose `resource_id` when `testTagsAsResourceId = true` is enabled; compact `text`, `contentDescription`, `bounds`, and interaction `flags` cover the gap.
 * **Technical specification & full benchmarks:** see [`doc/ai-agent-spec.md`](doc/ai-agent-spec.md).
 

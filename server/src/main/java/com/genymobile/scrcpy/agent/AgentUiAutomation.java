@@ -11,12 +11,15 @@ import android.os.Bundle;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.SparseArray;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * Lazy warm UiAutomation holder inside scrcpy-server.
@@ -150,7 +153,64 @@ public final class AgentUiAutomation {
         }
     }
 
+    private AccessibilityNodeInfo getRootForDisplay(int targetDisplayId) {
+        if (targetDisplayId <= 0) {
+            AccessibilityNodeInfo active = uiAutomation.getRootInActiveWindow();
+            if (active != null) {
+                return active;
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                SparseArray<List<AccessibilityWindowInfo>> all = uiAutomation.getWindowsOnAllDisplays();
+                if (all != null) {
+                    List<AccessibilityWindowInfo> wins = all.get(targetDisplayId);
+                    if (wins != null && !wins.isEmpty()) {
+                        AccessibilityWindowInfo fallback = null;
+                        for (AccessibilityWindowInfo w : wins) {
+                            if (w == null) {
+                                continue;
+                            }
+                            if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                                if (w.isFocused() || w.isActive()) {
+                                    AccessibilityNodeInfo r = w.getRoot();
+                                    if (r != null) {
+                                        return r;
+                                    }
+                                }
+                                if (fallback == null) {
+                                    fallback = w;
+                                }
+                            }
+                        }
+                        if (fallback != null) {
+                            AccessibilityNodeInfo r = fallback.getRoot();
+                            if (r != null) {
+                                return r;
+                            }
+                        }
+                        for (AccessibilityWindowInfo w : wins) {
+                            if (w != null) {
+                                AccessibilityNodeInfo r = w.getRoot();
+                                if (r != null) {
+                                    return r;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                Ln.d("getWindowsOnAllDisplays warning: " + t.getMessage());
+            }
+        }
+        return targetDisplayId <= 0 ? uiAutomation.getRootInActiveWindow() : null;
+    }
+
     public DumpResult dumpUiTree(int maxNodes, int maxDepth, boolean includeInvisible) {
+        return dumpUiTree(maxNodes, maxDepth, includeInvisible, 0);
+    }
+
+    public DumpResult dumpUiTree(int maxNodes, int maxDepth, boolean includeInvisible, int targetDisplayId) {
         long t0 = SystemClock.elapsedRealtime();
         if (maxNodes <= 0) {
             maxNodes = 250;
@@ -167,16 +227,18 @@ public final class AgentUiAutomation {
             return new DumpResult(FLAG_SPARSE, (int) (SystemClock.elapsedRealtime() - t0), err);
         }
 
-        AccessibilityNodeInfo root = uiAutomation.getRootInActiveWindow();
+        AccessibilityNodeInfo root = getRootForDisplay(targetDisplayId);
         if (root == null) {
-            byte[] empty = "{\"pkg\":\"\",\"sparse\":true,\"truncated\":false,\"nodes\":[]}".getBytes(StandardCharsets.UTF_8);
+            byte[] empty = ("{\"pkg\":\"\",\"display_id\":" + targetDisplayId
+                    + ",\"sparse\":true,\"truncated\":false,\"count\":0,\"nodes\":[]}")
+                    .getBytes(StandardCharsets.UTF_8);
             return new DumpResult(FLAG_OK | FLAG_SPARSE, (int) (SystemClock.elapsedRealtime() - t0), empty);
         }
 
         String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
         StringBuilder nodesJson = new StringBuilder(4096);
         nodesJson.append('[');
-        int[] state = new int[2]; // [count, truncated]
+        int[] state = new int[4]; // [count, truncated, composeHits, ridCount]
         Rect rect = new Rect();
 
         try {
@@ -188,15 +250,20 @@ public final class AgentUiAutomation {
 
         int count = state[0];
         boolean truncated = state[1] != 0;
+        boolean likelyCompose = state[2] > 0;
+        int ridCount = state[3];
         boolean sparse = count <= 2;
         int elapsedMs = (int) (SystemClock.elapsedRealtime() - t0);
 
-        StringBuilder out = new StringBuilder(nodesJson.length() + 128);
+        StringBuilder out = new StringBuilder(nodesJson.length() + 192);
         out.append("{\"pkg\":");
         appendJsonString(out, pkg);
+        out.append(",\"display_id\":").append(targetDisplayId);
         out.append(",\"sparse\":").append(sparse);
         out.append(",\"truncated\":").append(truncated);
         out.append(",\"count\":").append(count);
+        out.append(",\"rid_count\":").append(ridCount);
+        out.append(",\"likely_compose\":").append(likelyCompose);
         out.append(",\"elapsed_ms\":").append(elapsedMs);
         out.append(",\"nodes\":").append(nodesJson);
         out.append('}');
@@ -205,6 +272,7 @@ public final class AgentUiAutomation {
         if (raw.length > MAX_JSON_BYTES) {
             truncated = true;
             String fallback = "{\"pkg\":" + quoteJson(pkg)
+                    + ",\"display_id\":" + targetDisplayId
                     + ",\"sparse\":false,\"truncated\":true,\"count\":" + count
                     + ",\"elapsed_ms\":" + elapsedMs + ",\"nodes\":[]}";
             raw = fallback.getBytes(StandardCharsets.UTF_8);
@@ -247,7 +315,15 @@ public final class AgentUiAutomation {
         String text = textCs != null ? textCs.toString() : "";
         String desc = descCs != null ? descCs.toString() : "";
         String rid = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
-        String cls = node.getClassName() != null ? shortClassName(node.getClassName().toString()) : "";
+        String fullCls = node.getClassName() != null ? node.getClassName().toString() : "";
+        String cls = shortClassName(fullCls);
+
+        if (fullCls.contains("ComposeView") || fullCls.contains("androidx.compose")) {
+            state[2]++;
+        }
+        if (!rid.isEmpty()) {
+            state[3]++;
+        }
 
         int flags = 0;
         if (node.isClickable()) {
@@ -312,10 +388,14 @@ public final class AgentUiAutomation {
     }
 
     public boolean replaceFocusedText(String text) {
+        return replaceFocusedText(text, 0);
+    }
+
+    public boolean replaceFocusedText(String text, int targetDisplayId) {
         if (!ensureConnected()) {
             return false;
         }
-        AccessibilityNodeInfo root = uiAutomation.getRootInActiveWindow();
+        AccessibilityNodeInfo root = getRootForDisplay(targetDisplayId);
         if (root == null) {
             return false;
         }

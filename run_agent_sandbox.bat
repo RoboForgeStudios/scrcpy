@@ -15,6 +15,6 @@ if not exist "%SCRCPY_EXE%" (
 
 echo Starting scrcpy-agent AI Sandbox (virtual display 720x1280/280, local IME)...
 echo API endpoint: 127.0.0.1:27185 (token printed below as AGENT_API_READY)
-echo Note: video capture is isolated to the virtual display; ui.dump virtualDisplayId filtering is planned next.
+echo Note: video capture and ui.dump are isolated to the virtual display (Android 11+).
 "%SCRCPY_EXE%" --new-display=720x1280/280 --display-ime-policy=local --no-audio --agent-api=127.0.0.1:27185 %*
 endlocal

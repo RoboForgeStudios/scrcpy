@@ -17,10 +17,10 @@
 
 | What you want to do | What to use | Plain-English explanation |
 |---|---|---|
-| **Control your phone from Claude Code / Cursor / Antigravity / Codex** | [`agent_mcp/`](agent_mcp/README.md) | Ready-to-use **MCP bridge** — lets your AI assistant tap, swipe, type, read the screen, and verify your app directly from IDE chat. Zero `pip install`. |
+| **Control your phone from Claude Code / Cursor / Antigravity / Codex** | [`agent_mcp/`](agent_mcp/README.md) | Ready-to-use **MCP bridge** (16 tools) — inline screenshots, semantic `tap_element`, permission dialog handling, Compose audit, and zero `pip install`. |
 | **Speed up Google ARTEMIS** | [`integrations/artemis/`](integrations/artemis/README.md) | Drop-in driver (`ARTEMIS_DRIVER=scrcpy`) that speeds up ARTEMIS capture & input from ~3.4 s to ~12 ms while keeping all of ARTEMIS's LLM logic intact. |
 | **Watch your phone & agent live on PC** | `run_agent_mirror.bat` | Opens the fast `scrcpy` mirror window with a live **Ghost Cursor** (shows every agent tap/swipe). Click inside the window to pause the agent (`PAUSED_BY_HUMAN`); resume with `agent.resume` or `android_resume`. |
-| **Run the agent in the background without touching your screen** | `run_agent_sandbox.bat` | Starts an isolated **`720×1280` virtual display** with local keyboard (`--display-ime-policy=local`). Video stays isolated; see [Known Limitations](#known-limitations) for `ui.dump`. |
+| **Run the agent in the background without touching your screen** | `run_agent_sandbox.bat` | Starts an isolated **`720×1280` virtual display** with local keyboard (`--display-ime-policy=local`) and `displayId`-filtered `ui.dump`. Your main phone screen stays free. |
 | **Drive your phone from Python / your own agent** | [`agent_mcp/scrcpy_agent_client.py`](agent_mcp/scrcpy_agent_client.py) | Zero-dependency Python SDK (or talk directly to `--agent-api=127.0.0.1:27185` with NDJSON). |
 
 ---
@@ -102,10 +102,9 @@ flowchart LR
 
 ## Known Limitations
 * **Prebuilt release is Windows x64 only:** There are no Windows-specific APIs in `app/src/agent/`, so Linux/macOS users can build from source with `meson` + Gradle, though `.bat` launchers and prebuilt binaries are currently Windows-only.
-* **Virtual display `ui.dump` scoping:** In sandbox mode (`--new-display`), video frames are strictly isolated to the virtual display, while `ui.dump` currently calls `getRootInActiveWindow()` — if you actively focus an app on the main screen, `ui.dump` may reflect that focused display. Filtering `UiAutomation.getWindows()` by `virtualDisplayId` is next on the roadmap.
-* **MCP screenshot delivery:** `android_observe` saves a JPEG to disk and returns `screenshot_path` inside JSON text (works seamlessly in coding IDEs with file-read tools), rather than returning an inline base64 MCP `image` content block.
 * **Human takeover resume:** Clicking inside the mirror window pauses the agent immediately (amber HUD indicator). To resume, call `agent.resume` over TCP or the `android_resume` MCP tool (a window hotkey is not wired yet).
 * **Full `policy.toml` via CLI:** `confirm_packages` and `max_actions_per_minute` are loaded via `--agent-policy=<path>`; MCP env vars cover `SCRCPY_ALLOW_PACKAGES` and `SCRCPY_DENY_PACKAGES`.
+* **Jetpack Compose `resource_id`s:** Enable `Modifier.semantics { testTagsAsResourceId = true }` on root composables for stable `rid` selectors (use `android_compose_audit` to check any screen).
 
 ## Build from Source & Docs
 * **Full build guide (Windows MSYS2 + Gradle) & API reference:** [`AGENT_README.md`](AGENT_README.md)

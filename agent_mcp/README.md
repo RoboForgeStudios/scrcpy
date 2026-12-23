@@ -43,7 +43,12 @@ Add this to your IDE's MCP config (replace `<scrcpy-dir>` with where you unzippe
 
 | Tool | What it does |
 |---|---|
-| `android_observe` | Captures a JPEG screenshot (saved to disk, returned as `screenshot_path`) + compact UI tree (`~10–15 ms`) with clickable coordinates and `frame_id` |
+| `android_observe` | Captures an **inline JPEG image** (`type: "image"`) + compact UI tree (`~10–15 ms`) with `frame_id`, `display_id`, and clickable bounds (`save_to_disk=true` also writes `screenshot_path`) |
+| `android_tap_element` | **Preferred over pixels:** semantically finds a visible node by `text`, `desc`, `rid`/`testTag`, or `cls` and taps its center with Android ACK |
+| `android_type_into` | Focuses a field matching `rid`/`desc`/`text` and replaces its text atomically |
+| `android_wait_for` | Waits until an element matching `text`/`rid`/`desc` appears (replaces blind `sleep`) |
+| `android_handle_dialog` | Detects & handles common system permission/alert dialogs (`allow`/`deny`/`dismiss`, EN/RU/KK) |
+| `android_compose_audit` | Checks whether the active screen exposes `resource_id`s / Compose `testTagsAsResourceId` and suggests fixes |
 | `android_tap` | Taps `(x, y)` with optional `expect_frame_id` (prevents clicking outdated coordinates) |
 | `android_swipe` | Swipes from `(x1, y1)` to `(x2, y2)` |
 | `android_type` | Types or replaces text inside the focused input field |
@@ -67,7 +72,7 @@ Add this to your IDE's MCP config (replace `<scrcpy-dir>` with where you unzippe
 * `SCRCPY_SNAPSHOT_DIR` — directory where `android_observe` saves JPEG files (defaults to `<temp>/scrcpy_agent_snaps`)
 
 > **Notes:**
-> * `android_observe` returns a local JPEG path (`screenshot_path`) inside JSON text rather than an inline base64 MCP image block — works cleanly with AI coding IDEs that can read local files.
+> * `android_observe` returns an inline base64 JPEG `image` content block directly to the AI model; pass `save_to_disk: true` if you also want a local file path.
 > * Full `policy.toml` rules (`confirm_packages`, `max_actions_per_minute`) are applied via CLI flag `--agent-policy=<path>` on `scrcpy.exe`; MCP env vars cover `allow`/`deny` package lists.
 
 ## Files in This Folder

@@ -19,6 +19,7 @@ Optional env vars:
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -56,7 +57,7 @@ KEY_MAP = {
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "android_observe",
-        "description": "Capture current Android screen (JPEG saved to disk) and ultra-fast compact UI tree (~10ms total). Returns frame_id (pass to android_tap expect_frame_id to avoid stale clicks), dimensions, sparse_tree flag (use vision if true), and UI nodes [idx, text, desc, rid, cls, [x1,y1,x2,y2], flags].",
+        "description": "Capture current Android screen as an INLINE JPEG image (plus optional disk save) and ultra-fast compact UI tree (~10ms total). Returns frame_id, dimensions, sparse_tree flag, display_id, and UI nodes [idx, text, desc, rid, cls, [x1,y1,x2,y2], flags].",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -64,8 +65,71 @@ TOOLS: list[dict[str, Any]] = [
                 "quality": {"type": "integer", "default": 80, "description": "JPEG quality (1-100)."},
                 "max_nodes": {"type": "integer", "default": 250, "description": "Cap on UI tree nodes (protects against heavy WebViews)."},
                 "include_ui": {"type": "boolean", "default": True, "description": "Include compact UI tree JSON."},
+                "include_image": {"type": "boolean", "default": True, "description": "Return inline base64 JPEG image block directly to the LLM."},
+                "save_to_disk": {"type": "boolean", "default": False, "description": "Also save JPEG to SCRCPY_SNAPSHOT_DIR and include screenshot_path."},
             },
         },
+    },
+    {
+        "name": "android_tap_element",
+        "description": "PREFERRED over pixel coordinates! Semantically finds a visible UI element by text, contentDescription, resource_id/testTag, or class using warm ~2.5ms UiAutomation and taps its center with ACK.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "desc": {"type": "string"},
+                "rid": {"type": "string", "description": "Short resource-id or Compose testTag."},
+                "cls": {"type": "string"},
+                "exact": {"type": "boolean", "default": False},
+                "clickable_only": {"type": "boolean", "default": False},
+                "index": {"type": "integer", "default": 0},
+                "timeout_ms": {"type": "integer", "default": 2500},
+            },
+        },
+    },
+    {
+        "name": "android_type_into",
+        "description": "Focus an input field matching rid/desc/text (optional) and set/replace its text atomically.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["value"],
+            "properties": {
+                "value": {"type": "string"},
+                "rid": {"type": "string"},
+                "desc": {"type": "string"},
+                "text": {"type": "string"},
+                "clear": {"type": "boolean", "default": True},
+            },
+        },
+    },
+    {
+        "name": "android_wait_for",
+        "description": "Wait until a UI element matching text/rid/desc appears (replaces blind sleep).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "rid": {"type": "string"},
+                "desc": {"type": "string"},
+                "timeout_ms": {"type": "integer", "default": 8000},
+            },
+        },
+    },
+    {
+        "name": "android_handle_dialog",
+        "description": "Detect and safely handle common Android system permission/alert dialogs (Allow / While using / Don't allow / Cancel / OK) in EN/RU/KK.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["allow", "deny", "dismiss"], "default": "allow"},
+                "tap": {"type": "boolean", "default": True},
+            },
+        },
+    },
+    {
+        "name": "android_compose_audit",
+        "description": "Audit current screen AI-testability (checks resource_ids / Jetpack Compose testTagsAsResourceId exposure and gives fix guidance).",
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "android_tap",
@@ -200,7 +264,7 @@ def get_client() -> ScrcpyAgentClient:
     return _client
 
 
-def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
+def dispatch_tool(name: str, args: dict[str, Any]) -> list[dict[str, Any]]:
     c = get_client()
 
     if name == "android_observe":
@@ -210,24 +274,69 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             max_nodes=int(args.get("max_nodes", 250)),
             include_ui=bool(args.get("include_ui", True)),
         )
-        snap_dir = Path(os.environ.get("SCRCPY_SNAPSHOT_DIR", Path(tempfile.gettempdir()) / "scrcpy_agent_snaps"))
-        snap_dir.mkdir(parents=True, exist_ok=True)
-        snap_path = snap_dir / f"frame_{obs['frame_id']}.jpg"
-        snap_path.write_bytes(obs["image_bytes"])
-        return {
+        meta: dict[str, Any] = {
             "frame_id": obs["frame_id"],
             "width": obs["width"],
             "height": obs["height"],
             "changed_ratio": obs["changed_ratio"],
             "roi": obs["roi"],
-            "screenshot_path": str(snap_path),
             "screenshot_bytes": len(obs["image_bytes"]),
             "ui_meta": obs["ui_meta"],
             "ui_tree": obs["ui_tree"],
         }
+        if args.get("save_to_disk", False):
+            snap_dir = Path(os.environ.get("SCRCPY_SNAPSHOT_DIR", Path(tempfile.gettempdir()) / "scrcpy_agent_snaps"))
+            snap_dir.mkdir(parents=True, exist_ok=True)
+            snap_path = snap_dir / f"frame_{obs['frame_id']}.jpg"
+            snap_path.write_bytes(obs["image_bytes"])
+            meta["screenshot_path"] = str(snap_path)
 
-    if name == "android_tap":
-        return c.tap(
+        content: list[dict[str, Any]] = [
+            {"type": "text", "text": json.dumps(meta, ensure_ascii=False)},
+        ]
+        if args.get("include_image", True) and obs["image_bytes"]:
+            content.append({
+                "type": "image",
+                "data": base64.b64encode(obs["image_bytes"]).decode("ascii"),
+                "mimeType": "image/jpeg",
+            })
+        return content
+
+    if name == "android_tap_element":
+        res = c.tap_element(
+            text=str(args.get("text", "")),
+            desc=str(args.get("desc", "")),
+            rid=str(args.get("rid", "")),
+            cls=str(args.get("cls", "")),
+            exact=bool(args.get("exact", False)),
+            clickable_only=bool(args.get("clickable_only", False)),
+            index=int(args.get("index", 0)),
+            timeout_ms=int(args.get("timeout_ms", 2500)),
+        )
+    elif name == "android_type_into":
+        res = c.type_into(
+            str(args["value"]),
+            rid=str(args.get("rid", "")),
+            desc=str(args.get("desc", "")),
+            text=str(args.get("text", "")),
+            clear=bool(args.get("clear", True)),
+        )
+    elif name == "android_wait_for":
+        res = c.wait_for(
+            text=str(args.get("text", "")),
+            rid=str(args.get("rid", "")),
+            desc=str(args.get("desc", "")),
+            timeout_ms=int(args.get("timeout_ms", 8000)),
+        )
+    elif name == "android_handle_dialog":
+        res = c.handle_dialog(
+            str(args.get("action", "allow")),
+            tap=bool(args.get("tap", True)),
+        )
+    elif name == "android_compose_audit":
+        res = c.compose_audit()
+    elif name == "android_tap":
+        res = c.tap(
             int(args["x"]),
             int(args["y"]),
             duration_ms=int(args.get("duration_ms", 40)),
@@ -235,9 +344,8 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             expect_frame_id=args.get("expect_frame_id"),
             sync=bool(args.get("sync", True)),
         )
-
-    if name == "android_swipe":
-        return c.swipe(
+    elif name == "android_swipe":
+        res = c.swipe(
             int(args["x1"]),
             int(args["y1"]),
             int(args["x2"]),
@@ -246,42 +354,36 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             expect_frame_id=args.get("expect_frame_id"),
             sync=bool(args.get("sync", True)),
         )
-
-    if name == "android_type":
-        return c.input_text(str(args["text"]), clear=bool(args.get("clear", False)))
-
-    if name == "android_key":
+    elif name == "android_type":
+        res = c.input_text(str(args["text"]), clear=bool(args.get("clear", False)))
+    elif name == "android_key":
         k = args["key"]
         code = KEY_MAP[k.lower()] if isinstance(k, str) and k.lower() in KEY_MAP else int(k)
-        return c.press_key(code, sync=bool(args.get("sync", True)))
-
-    if name == "android_launch_app":
-        return c.start_app(str(args["package"]))
-
-    if name == "android_wait_stable":
-        return c.wait_stable(
+        res = c.press_key(code, sync=bool(args.get("sync", True)))
+    elif name == "android_launch_app":
+        res = c.start_app(str(args["package"]))
+    elif name == "android_wait_stable":
+        res = c.wait_stable(
             quiet_ms=int(args.get("quiet_ms", 150)),
             timeout_ms=int(args.get("timeout_ms", 3000)),
             max_diff=float(args.get("max_diff", 0.01)),
         )
-
-    if name == "android_assert_state":
-        return c.assert_state(
+    elif name == "android_assert_state":
+        res = c.assert_state(
             expect_package=args.get("expect_package"),
             expect_text=args.get("expect_text"),
             expect_changed_since=args.get("expect_changed_since"),
         )
+    elif name == "android_device_info":
+        res = c.device_info()
+    elif name == "android_pause":
+        res = c.pause()
+    elif name == "android_resume":
+        res = c.resume()
+    else:
+        raise ValueError(f"Unknown tool: {name}")
 
-    if name == "android_device_info":
-        return c.device_info()
-
-    if name == "android_pause":
-        return c.pause()
-
-    if name == "android_resume":
-        return c.resume()
-
-    raise ValueError(f"Unknown tool: {name}")
+    return [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]
 
 
 def send(msg: dict[str, Any]) -> None:
@@ -318,12 +420,12 @@ def handle(req: dict[str, Any]) -> None:
         tname = params.get("name", "")
         targs = params.get("arguments") or {}
         try:
-            res = dispatch_tool(tname, targs)
+            content = dispatch_tool(tname, targs)
             send({
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}],
+                    "content": content,
                     "isError": False,
                 },
             })

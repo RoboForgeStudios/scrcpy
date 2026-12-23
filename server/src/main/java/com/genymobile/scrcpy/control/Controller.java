@@ -426,8 +426,12 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                         agentUiAutomation = new AgentUiAutomation(sender);
                     }
                     boolean includeInvisible = (msg.getAction() & 1) != 0;
+                    int targetDisplayId = getActionDisplayId();
+                    if (targetDisplayId == Device.DISPLAY_ID_NONE) {
+                        targetDisplayId = 0;
+                    }
                     AgentUiAutomation.DumpResult res = agentUiAutomation.dumpUiTree(
-                            msg.getWidth(), msg.getHeight(), includeInvisible);
+                            msg.getWidth(), msg.getHeight(), includeInvisible, targetDisplayId);
                     if (sender != null) {
                         sender.send(DeviceMessage.createUiTree(
                                 msg.getSequence(), res.flags, res.elapsedMs, res.jsonUtf8));
@@ -443,7 +447,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 case ControlMessage.TYPE_AGENT_REPLACE_TEXT: {
                     boolean replaced = false;
                     if (agentUiAutomation != null) {
-                        replaced = agentUiAutomation.replaceFocusedText(msg.getText());
+                        int targetDisplayId = getActionDisplayId();
+                        if (targetDisplayId == Device.DISPLAY_ID_NONE) {
+                            targetDisplayId = 0;
+                        }
+                        replaced = agentUiAutomation.replaceFocusedText(msg.getText(), targetDisplayId);
                     }
                     if (!replaced && supportsInputEvents) {
                         injectKeycode(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 0, KeyEvent.META_CTRL_ON);

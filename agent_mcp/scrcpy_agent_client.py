@@ -274,9 +274,14 @@ class ScrcpyAgentClient:
             max_depth=max_depth,
             include_invisible=include_invisible,
             timeout_ms=timeout_ms,
+            raise_on_error=False,
         )
         raw = self._read_exact(int(resp["binary_len"])) if resp.get("binary_len") else b"{}"
-        return resp, json.loads(raw.decode("utf-8"))
+        data = json.loads(raw.decode("utf-8"))
+        if not resp.get("ok"):
+            resp["details"] = data
+            raise AgentApiError(resp)
+        return resp, data
 
     def observe(
         self,
@@ -412,6 +417,216 @@ class ScrcpyAgentClient:
     def resume(self) -> dict[str, Any]:
         """Resume agent actions after a pause or human takeover."""
         return self.call("agent.resume")
+
+    # --- High-level semantic helpers (uses warm ~2.5ms UiAutomation!) ---
+
+    def find_elements(
+        self,
+        *,
+        text: str = "",
+        desc: str = "",
+        rid: str = "",
+        cls: str = "",
+        exact: bool = False,
+        clickable_only: bool = False,
+        max_nodes: int = 350,
+    ) -> dict[str, Any]:
+        """Find visible UI nodes matching text/contentDescription/resource_id/testTag/class."""
+        _, ui_tree = self.ui_dump(max_nodes=max_nodes, max_depth=30)
+        nodes = ui_tree.get("nodes", [])
+        t_q, d_q, r_q, c_q = text.strip().lower(), desc.strip().lower(), rid.strip().lower(), cls.strip().lower()
+
+        def _match(val: str, q: str) -> bool:
+            v = val.strip().lower()
+            return (v == q) if exact else (q in v)
+
+        matches: list[dict[str, Any]] = []
+        for n in nodes:
+            if not isinstance(n, list) or len(n) < 7:
+                continue
+            _, n_text, n_desc, n_rid, n_cls, bounds, flags = n[:7]
+            if not isinstance(bounds, list) or len(bounds) != 4:
+                continue
+            flags_i = int(flags)
+            if clickable_only and not (flags_i & 1):
+                continue
+            if t_q and not _match(str(n_text), t_q):
+                continue
+            if d_q and not _match(str(n_desc), d_q):
+                continue
+            if r_q and not _match(str(n_rid), r_q):
+                continue
+            if c_q and not _match(str(n_cls), c_q):
+                continue
+            x1, y1, x2, y2 = bounds
+            matches.append({
+                "text": n_text,
+                "desc": n_desc,
+                "rid": n_rid,
+                "cls": n_cls,
+                "clickable": bool(flags_i & 1),
+                "editable": bool(flags_i & 4),
+                "bounds": bounds,
+                "center": [(x1 + x2) // 2, (y1 + y2) // 2],
+            })
+        return {
+            "ok": True,
+            "package": ui_tree.get("pkg", ""),
+            "display_id": ui_tree.get("display_id", 0),
+            "count": len(matches),
+            "matches": matches[:25],
+        }
+
+    def tap_element(
+        self,
+        *,
+        text: str = "",
+        desc: str = "",
+        rid: str = "",
+        cls: str = "",
+        exact: bool = False,
+        clickable_only: bool = False,
+        index: int = 0,
+        timeout_ms: int = 2500,
+        duration_ms: int = 40,
+        sync: bool = True,
+    ) -> dict[str, Any]:
+        """Semantically find a visible UI element and tap its center with Android ACK."""
+        deadline = time.monotonic() + max(0, timeout_ms) / 1000.0
+        while True:
+            found = self.find_elements(
+                text=text, desc=desc, rid=rid, cls=cls,
+                exact=exact, clickable_only=clickable_only,
+            )
+            if found["count"] > 0 or time.monotonic() >= deadline:
+                break
+            time.sleep(0.08)
+        if found["count"] == 0:
+            raise AgentApiError({
+                "ok": False,
+                "error": "NODE_NOT_FOUND",
+                "query": {"text": text, "desc": desc, "rid": rid, "cls": cls},
+                "package": found["package"],
+            })
+        idx = max(0, min(index, len(found["matches"]) - 1))
+        node = found["matches"][idx]
+        cx, cy = node["center"]
+        resp = self.tap(cx, cy, duration_ms=duration_ms, sync=sync)
+        resp.update({"x": cx, "y": cy, "node": node})
+        return resp
+
+    def type_into(
+        self,
+        value: str,
+        *,
+        rid: str = "",
+        desc: str = "",
+        text: str = "",
+        clear: bool = True,
+    ) -> dict[str, Any]:
+        """Find an input field (optional), tap to focus, and type/replace text."""
+        if rid or desc or text:
+            self.tap_element(rid=rid, desc=desc, text=text, timeout_ms=2000, sync=True)
+            time.sleep(0.08)
+        return self.input_text(value, clear=clear)
+
+    def wait_for(
+        self,
+        *,
+        text: str = "",
+        rid: str = "",
+        desc: str = "",
+        timeout_ms: int = 8000,
+        poll_ms: int = 120,
+    ) -> dict[str, Any]:
+        """Wait until an element matching text/rid/desc appears (replaces blind sleep)."""
+        deadline = time.monotonic() + max(0, timeout_ms) / 1000.0
+        while time.monotonic() < deadline:
+            found = self.find_elements(text=text, rid=rid, desc=desc)
+            if found["count"] > 0:
+                return {"ok": True, "found": True, **found}
+            time.sleep(poll_ms / 1000.0)
+        return {"ok": False, "found": False, "count": 0, "matches": []}
+
+    def handle_dialog(self, action: str = "allow", *, tap: bool = True) -> dict[str, Any]:
+        """Detect & handle common Android permission/alert dialogs (EN/RU/KK)."""
+        _, ui_tree = self.ui_dump(max_nodes=120, max_depth=20)
+        pkg = str(ui_tree.get("pkg", ""))
+        nodes = ui_tree.get("nodes", [])
+        act = action.strip().lower()
+        is_perm = "permissioncontroller" in pkg or "packageinstaller" in pkg
+        allow_btns = (
+            "while using the app", "only this time", "allow all", "allow",
+            "разрешить при использовании", "только в этот раз", "разрешить",
+            "қолданбаны пайдалану кезінде", "рұқсат беру",
+            "ok", "got it", "continue", "agree", "accept",
+        )
+        deny_btns = (
+            "don't allow", "dont allow", "deny", "not now", "cancel",
+            "не разрешать", "отклонить", "не сейчас", "отмена", "skip",
+            "рұқсат бермеу", "бас тарту",
+        )
+        targets = deny_btns if act in ("deny", "dismiss") else allow_btns
+        for want in targets:
+            for n in nodes:
+                if not isinstance(n, list) or len(n) < 7:
+                    continue
+                _, n_text, n_desc, n_rid, _, bounds, flags = n[:7]
+                if not (int(flags) & 1) and not is_perm:
+                    continue
+                t_l, d_l, r_l = str(n_text).strip().lower(), str(n_desc).strip().lower(), str(n_rid).strip().lower()
+                hit = (
+                    t_l == want
+                    or d_l == want
+                    or (is_perm and (
+                        want in t_l
+                        or (act == "allow" and ("allow_foreground" in r_l or "allow_button" in r_l))
+                        or (act in ("deny", "dismiss") and "deny_button" in r_l)
+                    ))
+                )
+                if hit and isinstance(bounds, list) and len(bounds) == 4:
+                    cx, cy = (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2
+                    res: dict[str, Any] = {
+                        "ok": True,
+                        "detected": True,
+                        "package": pkg,
+                        "is_permission_dialog": is_perm,
+                        "matched_text": n_text,
+                        "matched_rid": n_rid,
+                        "center": [cx, cy],
+                    }
+                    if tap:
+                        self.tap(cx, cy, sync=True)
+                        res["tapped"] = True
+                    return res
+        return {"ok": True, "detected": False, "package": pkg}
+
+    def compose_audit(self) -> dict[str, Any]:
+        """Check whether the active screen exposes resource_ids / Compose testTags."""
+        _, ui_tree = self.ui_dump(max_nodes=400, max_depth=30)
+        nodes = ui_tree.get("nodes", [])
+        rid_count = int(ui_tree.get("rid_count", sum(1 for n in nodes if len(n) >= 4 and n[3])))
+        likely_compose = bool(ui_tree.get("likely_compose", False))
+        clickable = sum(1 for n in nodes if len(n) >= 7 and (int(n[6]) & 1))
+        labeled = sum(1 for n in nodes if len(n) >= 4 and (n[1] or n[2] or n[3]))
+        needs_fix = (likely_compose or rid_count == 0) and len(nodes) >= 3
+        return {
+            "ok": True,
+            "package": ui_tree.get("pkg", ""),
+            "display_id": ui_tree.get("display_id", 0),
+            "node_count": len(nodes),
+            "clickable_count": clickable,
+            "labeled_count": labeled,
+            "resource_id_count": rid_count,
+            "likely_compose": likely_compose,
+            "sparse_tree": bool(ui_tree.get("sparse", False)),
+            "recommendation": (
+                "Add Modifier.semantics { testTagsAsResourceId = true } on root (and inside Dialog/ModalBottomSheet) "
+                "+ Modifier.testTag(\"...\") on interactive composables for stable AI selectors."
+                if needs_fix
+                else "UI tree exposes resource IDs cleanly."
+            ),
+        }
 
     def assert_state(
         self,
